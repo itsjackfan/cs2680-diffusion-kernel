@@ -17,6 +17,15 @@ class HFEngine:
         return sample(self.dit, n, m.length, m.vocab_size, steps, m.bos_id, m.t_eps, m.noise_eps).cpu()
 
 
+class HFFlashEngine(HFEngine):
+    """HFEngine with the fused fp64 sampling kernel (src/flash_sample.py)."""
+
+    def generate(self, n, steps):
+        from src import flash_sample
+        m = self.model
+        return flash_sample.sample(self.dit, n, m.length, m.vocab_size, steps, m.bos_id, m.t_eps, m.noise_eps).cpu()
+
+
 class VLLMEngine:
     """One BOS prompt token per request; the whole canvas is denoised for `steps` + 1 forwards and emitted at once
     (diffusion_read_only). Engine runs in-process (VLLM_ENABLE_V1_MULTIPROCESSING=0, cluster/run.sbatch) so run.py
