@@ -3,3 +3,6 @@
 	url = https://github.com/itsjackfan/vllm.git
 	branch = cs2680
 	shallow = true
+[submodule "research-infra"]
+	path = research-infra
+	url = https://github.com/itsjackfan/research-infra.git

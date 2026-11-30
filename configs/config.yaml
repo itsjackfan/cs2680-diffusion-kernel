@@ -4,12 +4,13 @@ defaults:
   - eval: genppl
   - _self_
 
-name: ???      # set by launcher; must appear as `name` in EXPERIMENT_LOG.md
-run_dir: ???   # set by launcher: outputs/<branch>/<name>
+exp: ???       # set by launcher: the `## <exp>` heading in EXPERIMENT_LOG.md
+name: ???      # set by launcher: <ablation>[_<key>=<val>...]
+run_dir: ???   # set by launcher: /shared/home/jaf7025/cs2680-diffusion-kernel/<exp>/outputs/<name>
 seed: 0
 device: cuda
 git:
   branch: ???
   commit: ???
-  dirty: ???
+  vllm: ???    # third_party/vllm commit
 wandb: {project: cs2680-diffusion-kernel, entity: jackfandev-harvard-university, mode: online}

@@ -6,44 +6,39 @@ CS2680 cluster (SLURM), tracked in WandB. Proposal: [CS2680_Proposal.pdf](CS2680
 
 ## Setup
 
-Code is edited and committed locally only. `cluster/hooks/post-commit` rsyncs each worktree (incl. the `third_party/vllm/`
-submodule checkout and `.env`) to `cs2680:~/cs2680-diffusion-kernel/<exp>/` on every commit; no git on the cluster.
-Needs `Host cs2680` in `~/.ssh/config` and the Harvard VPN.
+Code is edited and committed locally only. `uv run python -m research_infra.sync` rsyncs the current worktree (incl. the
+`third_party/vllm/` checkout) to `cs2680:/shared/home/jaf7025/cs2680-diffusion-kernel/code/<exp>/`; no git or hooks on the
+cluster. Needs `Host cs2680` in `~/.ssh/config`, an open ControlMaster connection, and the Harvard VPN.
 
 ```bash
-git submodule update --init                # third_party/vllm/ = fork at branch cs2680 (v0.31.0 + Duo port)
+git submodule update --init                # third_party/vllm/ (fork, branch cs2680) + research-infra/ (pinned)
 uv sync && uv run pytest -q                # local: Python 3.12 .venv, mocked CPU-only tests (no vLLM needed)
-git config core.hooksPath cluster/hooks    # local, once per clone (shared by worktrees)
-cp .env.example .env                       # fill in keys (git-ignored, synced)
+scp .env cs2680:cs2680-diffusion-kernel/.env       # once: keys, sourced by compute/run.sbatch
 curl -LsSf https://astral.sh/uv/install.sh | sh   # on cs2680, once
 ```
 
-The first job in each synced `<exp>` dir builds `.venv` on its compute node (about 5 minutes); later jobs reuse it.
+The first job in each synced `code/<exp>` dir builds `.venv` on its compute node (about 5 minutes); later jobs reuse it.
 
-Pull results when needed: `rsync -az cs2680:cs2680-diffusion-kernel/<exp>/outputs/<exp>/<ablation>/ outputs/<exp>/<ablation>/`
+Pull results when needed: `rsync -az cs2680:cs2680-diffusion-kernel/<exp>/outputs/<ablation>/ outputs/<exp>/<ablation>/`
 
 ## Run (humans only)
 
-1. Work in a worktree: `git worktree add ../<exp> -b <exp>` (then `git -C ../<exp> submodule update --init`).
-2. Add a line containing `` `<ablation>` `` to [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md) saying what it tests. The launcher refuses unlogged names.
-3. Commit (syncs), then launch on the login node:
+1. Work in a worktree: `git worktree add .codex/worktrees/<exp> -b <exp>`, then `git -C .codex/worktrees/<exp> submodule update --init`.
+2. Tag `` `<ablation>` `` under `## <exp>` in [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md), with QUESTION and HYPOTHESIS (format: `research-infra/EXPERIMENT_LOG.example.md`).
+3. Commit, sync from the worktree, then launch locally from any checkout:
    ```bash
-   cd ~/cs2680-diffusion-kernel/<exp>
-   alias launch='uv run --no-project --with hydra-core python cluster/launch.py'  # login node: hydra-only env
-   launch <ablation> "<hydra overrides>"
+   uv run python -m research_infra.sync
+   uv run python -m research_infra.launch <ablation> "<hydra overrides>"   # --dry-run prints the sbatch commands
    ```
-   Comma values sweep (`engine=hf,vllm`), one sbatch job each.
-
-Examples:
-- Smoke, both engines (`SBATCH_TIMELIMIT` overrides `cluster/run.sbatch`):
-  `SBATCH_TIMELIMIT=00:45:00 launch baseline-smoke "engine=hf,vllm eval.n_samples=16 eval.steps=64"`
-- Baseline at Duo's 1024 steps: `launch duo-baseline "engine=hf,vllm"`
+   Comma values sweep (`engine=hf,vllm`), one sbatch job each. A finished run with the same config is a no-op;
+   a different config in the same run dir needs a new ablation name or `--force-override`.
 
 ## Where things go
 
 | What | Where |
 | --- | --- |
-| Run outputs (`config.yaml`, `freeze.txt`, `gpu.txt`, `slurm-*.out`, `metrics.jsonl`, `samples.jsonl`, `wandb/`) | `cs2680:~/cs2680-diffusion-kernel/<exp>/outputs/<exp>/<ablation>/` |
+| Run outputs (`config.yaml`, `DONE`, `freeze.txt`, `gpu.txt`, `slurm-*.out`, `metrics.jsonl`, `samples.jsonl`, `wandb/`) | `cs2680:~/cs2680-diffusion-kernel/<exp>/outputs/<ablation>/` |
+| Legacy runs (pre-migration) | `cs2680:~/cs2680-diffusion-kernel/<exp>/outputs/<exp>/<ablation>/` |
 | Weights + judge (HF cache) | `$HF_HOME` |
 | Metrics | WandB `jackfandev-harvard-university/cs2680-diffusion-kernel`, name `<exp>/<ablation>`, group `<exp>` |
 | Reported tables/plots | `results/` in Git |
