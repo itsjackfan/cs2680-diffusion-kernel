@@ -5,6 +5,7 @@ Dims: B batch, L canvas length, V vocab, N = B * L rows."""
 import torch
 import triton
 import triton.language as tl
+from research_infra.monitoring import bytes_profiling, flops_profiling
 
 from src.duo import alpha
 
@@ -55,6 +56,9 @@ def _philox_uniform(out_ptr, seed, n, BLOCK: tl.constexpr):
     tl.store(out_ptr + offs, tl.rand(seed, offs).to(tl.float64), mask=offs < n)
 
 
+@flops_profiling("sampling", lambda logits_BLV, x_BL, alpha_s, alpha_t, seed, block_v=1024: 20 * logits_BLV.numel())
+@bytes_profiling("sampling", lambda logits_BLV, x_BL, alpha_s, alpha_t, seed, block_v=1024:
+                 2 * logits_BLV.numel() + 8 * x_BL.numel())
 def flash_sample(logits_BLV, x_BL, alpha_s, alpha_t, seed, block_v=1024):
     B, L, V = logits_BLV.shape
     out_BL = torch.empty_like(x_BL)
