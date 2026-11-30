@@ -41,7 +41,8 @@ class CS2680(Cluster):
                              "`uv run python -m research_infra.sync` from the worktree.")
 
     def command(self, run):
-        return shlex.join(["sbatch", "--parsable", f"--job-name={run.name}", f"--output={run.out_dir}/slurm-%j.out",
+        s = run.cfg.slurm
+        return shlex.join(["sbatch", "--parsable", f"--job-name={run.name}", f"--partition={s.partition}", f"--mem={s.mem}", f"--output={run.out_dir}/slurm-%j.out",
                            "compute/run.sbatch", str(run.out_dir / "config.yaml")])
 
     def submit(self, run):
