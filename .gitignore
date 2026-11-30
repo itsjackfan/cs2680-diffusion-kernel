@@ -225,5 +225,5 @@ __marimo__/
 .gitinfo
 .gitinfo-vllm
 .venv.lock
-.claude/worktrees/
-.claude/settings.local.json
+.codex/worktrees/
+.codex/config.local.toml

@@ -1,11 +1,12 @@
 """Dims: B batch, L canvas length, V vocab."""
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 import torch
+from research_infra.hydra_compose import compose
 from transformers import GPT2Config, GPT2LMHeadModel
 
-from src.config import compose
 from src.duo import DiT
 
 TINY = dict(vocab_size=64, hidden_dim=32, n_heads=4, n_blocks=2, cond_dim=16)
@@ -22,11 +23,11 @@ def tiny_dit():
 
 @pytest.fixture
 def cfg(tmp_path):
-    cfg = compose(["device=cpu", "wandb.mode=disabled", "engine=hf", "model.length=8",
+    cfg = compose(Path(__file__).parents[1] / "configs", "config", ["device=cpu", "wandb.mode=disabled", "engine=hf", "model.length=8",
                    f"model.vocab_size={TINY['vocab_size']}", f"model.bos_id={EOS}", "eval.n_samples=4",
                    "eval.batch_size=2", "eval.steps=3"] + [f"model.{k}={v}" for k, v in TINY.items() if k != "vocab_size"])
-    cfg.name, cfg.run_dir = "test", str(tmp_path / "run")
-    cfg.git.branch, cfg.git.commit, cfg.git.dirty = "test-exp", "abc123", False
+    cfg.exp, cfg.name, cfg.run_dir = "test-exp", "test", str(tmp_path / "run")
+    cfg.git.branch, cfg.git.commit, cfg.git.vllm = "test-exp", "abc123", "def456"
     return cfg
 
 
@@ -58,7 +59,7 @@ def judge():
 def mocks(monkeypatch, judge):
     """No downloads, no WandB: tiny Duo for the HF engine, tiny judge for gen-ppl."""
     wandb = MagicMock()
-    monkeypatch.setattr("src.logger.wandb", wandb)
+    monkeypatch.setattr("research_infra.monitoring.wandb", wandb)
     monkeypatch.setattr("src.engine.load_duo", lambda hf_id: tiny_dit())
     monkeypatch.setattr("src.run.load_judge", lambda name, device: judge)
     return wandb
@@ -66,4 +67,4 @@ def mocks(monkeypatch, judge):
 
 def logged(wandb_mock):
     """All wandb.log calls as [(metrics, step)]."""
-    return [(c.args[0], c.kwargs["step"]) for c in wandb_mock.log.call_args_list]
+    return [({k: v for k, v in c.args[0].items() if k != "step"}, c.args[0]["step"]) for c in wandb_mock.log.call_args_list]

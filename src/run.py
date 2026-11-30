@@ -4,50 +4,48 @@ from pathlib import Path
 import json
 import random
 import sys
-import time
 
 import numpy as np
 import torch
 from hydra.utils import instantiate
 from omegaconf import OmegaConf
+from research_infra.monitoring import Logger, count_tokens, latency_profiling, memory_profiling, meter
+from research_infra.run_dir import mark_done, prepare_run_dir
 
 from src import profiling
 from src.evals import entropy, gen_ppl, load_judge
-from src.logger import Logger
+from src.metrics import samples_per_s, step_ms
 
 
-def sync(device):
-    if device == "cuda":
-        torch.cuda.synchronize()
+@latency_profiling("generate")
+@memory_profiling("generate")
+@samples_per_s("generate")
+@step_ms("generate")
+@count_tokens("generate", lambda tokens_NL: tokens_NL.numel())
+def generate(engine, n, steps):
+    return engine.generate(n, steps)
 
 
 def main(cfg):
     run_dir = Path(cfg.run_dir)
-    run_dir.mkdir(parents=True, exist_ok=True)
-    (run_dir / "config.yaml").write_text(OmegaConf.to_yaml(cfg))
+    if prepare_run_dir(run_dir, OmegaConf.to_yaml(cfg)) == "done":
+        return
     random.seed(cfg.seed), np.random.seed(cfg.seed), torch.manual_seed(cfg.seed)
     logger = Logger(cfg)
-    ev, L = cfg.eval, cfg.model.length
+    ev = cfg.eval
     engine = instantiate(cfg.engine, model=cfg.model, device=cfg.device, seed=cfg.seed, _recursive_=False)
 
     engine.generate(ev.batch_size, ev.steps)  # warmup: autotune / lazy init stay out of the timings
-    n_batches = ev.n_samples // ev.batch_size
-    if cfg.device == "cuda":
-        torch.cuda.reset_peak_memory_stats()
-    sync(cfg.device)
-    t0 = time.perf_counter()
-    tokens_NL = torch.cat([engine.generate(ev.batch_size, ev.steps) for _ in range(n_batches)])
-    sync(cfg.device)
-    dt = time.perf_counter() - t0
-    peak_gb = torch.cuda.max_memory_allocated() / 2**30 if cfg.device == "cuda" else 0.0
-    step_ms = 1000 * dt / (n_batches * (ev.steps + 1))
+    with meter.split("test"):
+        tokens_NL = torch.cat([generate(engine, ev.batch_size, ev.steps) for _ in range(ev.n_samples // ev.batch_size)])
 
     prof = {}
     if "profile_steps" in ev:
         total_ms = profiling.region_times(lambda: engine.generate(ev.batch_size, ev.profile_steps), cfg.device,
                                           trace=str(run_dir / "trace.json"))
         region_ms = {r: total_ms[r] / (ev.profile_steps + 1) for r in profiling.REGIONS}
-        prof = profiling.metrics(cfg.model, ev.batch_size, region_ms, step_ms, *profiling.peaks(cfg.device))
+        step_sum, n_steps = meter.sums["test/perf/generate/step_ms"]
+        prof = profiling.metrics(cfg.model, ev.batch_size, region_ms, step_sum / n_steps, *profiling.peaks(cfg.device))
 
     tok, judge = load_judge(ev.judge, cfg.device)
     texts = tok.batch_decode(tokens_NL.clamp_max(tok.vocab_size - 1))  # Duo's extra id 50257 decodes as EOS
@@ -55,18 +53,10 @@ def main(cfg):
         for toks, text in zip(tokens_NL.tolist(), texts):
             f.write(json.dumps({"tokens": toks, "text": text}) + "\n")
 
-    n = len(tokens_NL)
-    logger.log({
-        "test/gen_ppl": gen_ppl(texts, tok, judge, ev.judge_batch_size),
-        "test/entropy": entropy(tokens_NL),
-        "perf/samples_per_s": n / dt,
-        "perf/tokens_per_s": n * L / dt,
-        "perf/latency_s": dt / n_batches,
-        "perf/step_ms": step_ms,
-        "perf/peak_mem_gb": peak_gb,
-        **prof,
-    }, step=0)
+    logger.log({"test/gen_ppl": gen_ppl(texts, tok, judge, ev.judge_batch_size), "test/entropy": entropy(tokens_NL),
+                **{f"test/{k}": v for k, v in prof.items()}}, step=0)
     logger.finish()
+    mark_done(run_dir)
 
 
 def cli(argv):

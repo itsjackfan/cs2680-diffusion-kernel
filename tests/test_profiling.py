@@ -3,15 +3,15 @@ import json
 from pathlib import Path
 
 from omegaconf import open_dict
+from research_infra.hydra_compose import compose
 
 from src import duo, profiling
-from src.config import compose
 from src.run import main
 from tests.conftest import EOS, TINY, logged, tiny_dit
 
 
 def test_profile_eval_config():
-    ev = compose(["eval=profile"]).eval
+    ev = compose(Path(__file__).parents[1] / "configs", "config", ["eval=profile"]).eval
     assert ev.profile_steps > 0 and ev.n_samples > 0 and ev.judge == "gpt2-large"
 
 
@@ -48,6 +48,6 @@ def test_run_logs_region_metrics(cfg, mocks, monkeypatch):
     main(cfg)
     ((metrics, _),) = logged(mocks)
     for r in profiling.REGIONS:
-        assert {f"perf/{r}/{k}" for k in ("ms", "tflops", "gbps", "intensity", "memory_bound")} <= set(metrics)
-    assert metrics["perf/peak_tflops"] == 100.0 and "perf/overhead_ms" in metrics and "test/gen_ppl" in metrics
+        assert {f"test/perf/{r}/{k}" for k in ("ms", "tflops", "gbps", "intensity", "memory_bound")} <= set(metrics)
+    assert metrics["test/perf/peak_tflops"] == 100.0 and "test/perf/overhead_ms" in metrics and "test/gen_ppl" in metrics
     assert json.loads((Path(cfg.run_dir) / "trace.json").read_text())
