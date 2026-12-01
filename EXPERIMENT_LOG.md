@@ -33,9 +33,15 @@ Changes: modify all profiling.py code to fit inside the decorator-style framewor
 Expected: no change in results; code change for cleanliness + profiling run before merging into main
 Results: 
 -->
-- 2026-11-30 19:16 `sample-only-fasrc`: profile the sampling kernel using NCU on the FASRC cluster to determine what further optimisations can be made
+- 2026-11-30 19:16 `sample-only-fasrc` [65109633](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-sample-only-fasrc): profile the sampling kernel using NCU on the FASRC cluster to determine what further optimisations can be made
 <!-- NOTES
 Changes: add FASRC launcher and sync to run one forward pass on NCU
 Expected: no change in results overall, just more fine-grained information on how sampling kernel works
-Results: 
+Results: generally compute-bound; fp32 and bf16 versions of the kernel are probably helpful
+--> 
+- 2026-12-01 16:59 `fp32-bf16-kernel`: add fp32 and bf16 versions of the flash-sample kernel to get closer to the ridge point on the given hardware
+<!-- NOTES
+Changes: introduce fp32 and bf16 versions of the flash-sample kernel
+Expected: much closer to ridge point because more FLOPs are accessible given lower quantisation
+Results:
 --> 
