@@ -39,9 +39,10 @@ Changes: add FASRC launcher and sync to run one forward pass on NCU
 Expected: no change in results overall, just more fine-grained information on how sampling kernel works
 Results: generally compute-bound; fp32 and bf16 versions of the kernel are probably helpful
 --> 
-- 2026-12-01 16:59 `fp32-bf16-kernel`: add fp32 and bf16 versions of the flash-sample kernel to get closer to the ridge point on the given hardware
+- 2026-12-01 16:59 `fp32-bf16-kernel` [27324](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-fp32-bf16-kernel_engine-hf_flash_fp32_eval-genppl_eval-batch_size-1) [27325](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-fp32-bf16-kernel_engine-hf_flash_fp32_eval-genppl_eval-batch_size-8) [27326](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-fp32-bf16-kernel_engine-hf_flash_fp32_eval-profile_eval-batch_size-1) [27327](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-fp32-bf16-kernel_engine-hf_flash_fp32_eval-profile_eval-batch_size-8) [27328](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-fp32-bf16-kernel_engine-hf_flash_bf16_eval-genppl_eval-batch_size-1) [27329](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-fp32-bf16-kernel_engine-hf_flash_bf16_eval-genppl_eval-batch_size-8) [27330](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-fp32-bf16-kernel_engine-hf_flash_bf16_eval-profile_eval-batch_size-1) [27331](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-fp32-bf16-kernel_engine-hf_flash_bf16_eval-profile_eval-batch_size-8): add fp32 and bf16 versions of the flash-sample kernel to get closer to the ridge point on the given hardware
 <!-- NOTES
 Changes: introduce fp32 and bf16 versions of the flash-sample kernel
 Expected: much closer to ridge point because more FLOPs are accessible given lower quantisation
-Results:
+Results: 
+- standard bf16 (calculating in fp32 then converting directly) causes rounding errors and breaks the diffusion process in low alpha-difference regimes, causing token collapses
 --> 
