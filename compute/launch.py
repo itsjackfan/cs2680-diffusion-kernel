@@ -1,5 +1,6 @@
 """CS2680 course cluster (SLURM over `ssh cs2680`). Humans only, from any local checkout:
 `uv run python -m research_infra.launch <ablation> "<hydra overrides>"` after `uv run python -m research_infra.sync`."""
+import os
 import re
 import shlex
 import subprocess
@@ -66,4 +67,18 @@ class CS2680(Cluster):
         self.ssh(f"mkdir -p {target} {PurePosixPath(link).parent} && (test -e {link} || ln -s {target} {link})")
 
 
-CLUSTER = CS2680()
+class FASRC(CS2680):
+    root = PurePosixPath("/n/holylabs/ydu_lab/Lab")
+    user = "jfan425"
+    host = "fasrc"
+
+    def command(self, run):
+        export = ["--export=ALL,PROFILE_NCU=1"] if run.cfg.ncu else []
+        return shlex.join(["sbatch", "--parsable", f"--job-name={run.name}", "--partition=kempner_rtx",
+                           "--account=kempner_ydu_lab", "--gres=gpu:nvidia_rtx_pro_6000_blackwell_server_edition:1",
+                           "--cpus-per-gpu=16", "--mem-per-gpu=160G", "--time=00:30:00",
+                           f"--output={run.out_dir}/slurm-%j.out", *export, "compute/run_fasrc.sbatch",
+                           str(run.out_dir / "config.yaml")])
+
+
+CLUSTER = FASRC() if os.environ.get("DK_CLUSTER") == "fasrc" else CS2680()

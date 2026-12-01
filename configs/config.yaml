@@ -10,6 +10,7 @@ run_dir: ???   # set by launcher: /shared/home/jaf7025/cs2680-diffusion-kernel/<
 seed: 0
 slurm: {partition: gpu-cs2680-long, mem: 56G}   # gpu-g7-reserved: mem 28G (~30 GB host RAM)
 device: cuda
+ncu: false
 git:
   branch: ???
   commit: ???
