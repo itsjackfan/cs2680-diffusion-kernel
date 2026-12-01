@@ -18,12 +18,17 @@ class HFEngine:
 
 
 class HFFlashEngine(HFEngine):
-    """HFEngine with the fused fp64 sampling kernel (src/flash_sample.py)."""
+    """HFEngine with the fused sampling kernel (src/flash_sample.py); dtype: float64 | float32 | bfloat16."""
+
+    def __init__(self, model, device, seed, dtype="float64"):
+        super().__init__(model, device, seed)
+        self.dtype = getattr(torch, dtype)
 
     def generate(self, n, steps):
         from src import flash_sample
         m = self.model
-        return flash_sample.sample(self.dit, n, m.length, m.vocab_size, steps, m.bos_id, m.t_eps, m.noise_eps).cpu()
+        return flash_sample.sample(self.dit, n, m.length, m.vocab_size, steps, m.bos_id, m.t_eps, m.noise_eps,
+                                   self.dtype).cpu()
 
 
 class VLLMEngine:
