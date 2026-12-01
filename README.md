@@ -23,7 +23,7 @@ Pull results when needed: `rsync -az cs2680:cs2680-diffusion-kernel/<exp>/output
 
 ## Run (humans only)
 
-1. Work in a worktree: `git worktree add .codex/worktrees/<exp> -b <exp>`, then `git -C .codex/worktrees/<exp> submodule update --init`.
+1. Work in a worktree: `git worktree add .pi/worktrees/<exp> -b <exp>`, then `git -C .pi/worktrees/<exp> submodule update --init`.
 2. Tag `` `<ablation>` `` under `## <exp>` in [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md), with QUESTION and HYPOTHESIS (format: `research-infra/EXPERIMENT_LOG.example.md`).
 3. Commit, sync from the worktree, then launch locally from any checkout:
    ```bash

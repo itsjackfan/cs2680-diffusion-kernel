@@ -23,13 +23,19 @@ HYPOTHESIS: replacing the memory-bound kernel with an online softmax and sample 
 
 - 2026-11-30 00:17 `flash-kernel` [24181](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-flash-kernel_eval-batch_size-1) [24182](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-flash-kernel_eval-batch_size-8) [24230](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-flash-kernel_eval-batch_size-1) [24231](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-flash-kernel_eval-batch_size-8) [24232](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-flash-kernel_eval-batch_size-1) [24233](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-flash-kernel_eval-batch_size-8): introduce FlashAttn-style tiled and fused kernel across the softmax/posterior/categorical draw operations to improve memory usage and sampling speed
 <!-- NOTES
-Changes: FlashAttn-style softmax; tiled and online posterior sampling using one global noise draw and two passes for lse and sampling calculation for exact match; kernel written in fp64
+Changes: FlashAttn-style softmax; tiled and online posterior sampling using one global noise draw and two passes for lse and sampling calculation for exact match; kernel written in fp64 + globally fused sampling kernel across all 3 steps
 Expected: significantly reduced memory, but no significant change in latency
 Results: peak memory dropped by 2.3x at batch 1 and 5.4x at batch 8; latency barely dropped and throughput increased by 60-70% for both
 -->
-- 2026-11-30 18:39 `flash-to-decorator`: modify profiling to match the `research-infra`-style decorator
+- 2026-11-30 18:39 `flash-to-decorator` [25171](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-flash-to-decorator_engine-hf_eval-batch_size-1) [25172](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-flash-to-decorator_engine-hf_eval-batch_size-8) [25173](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-flash-to-decorator_engine-hf_flash_eval-batch_size-1) [25174](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-flash-to-decorator_engine-hf_flash_eval-batch_size-8): modify profiling to match the `research-infra`-style decorator
 <!-- NOTES
 Changes: modify all profiling.py code to fit inside the decorator-style framework
 Expected: no change in results; code change for cleanliness + profiling run before merging into main
 Results: 
 -->
+- 2026-11-30 19:16 `sample-only-fasrc`: profile the sampling kernel using NCU on the FASRC cluster to determine what further optimisations can be made
+<!-- NOTES
+Changes: add FASRC launcher and sync to run one forward pass on NCU
+Expected: no change in results overall, just more fine-grained information on how sampling kernel works
+Results: 
+--> 
