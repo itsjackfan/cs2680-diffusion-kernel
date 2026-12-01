@@ -16,3 +16,20 @@ Changes: N/A
 Expected: standard performance and latency with significant memory peaks and inefficiencies, specifically in the full-vocab softmax calculation
 Results: yes, memory-bound indeed
 -->
+
+## flash-sample (branch: flash-sample)
+QUESTION: can we improve performance to be less memory-bound by improving the sampling kernel?
+HYPOTHESIS: replacing the memory-bound kernel with an online softmax and sample in the same way FlashAttention does will drastically improve memory bandwidth and reduce sampling speed
+
+- 2026-11-30 00:17 `flash-kernel`: introduce FlashAttn-style tiled and fused kernel across the softmax/posterior/categorical draw operations to improve memory usage and sampling speed
+<!-- NOTES
+Changes: FlashAttn-style softmax; tiled and online posterior sampling using one global noise draw and two passes for lse and sampling calculation for exact match; kernel written in fp64
+Expected: significantly reduced memory, but no significant change in latency
+Results: peak memory dropped by 2.3x at batch 1 and 5.4x at batch 8; latency barely dropped and throughput increased by 60-70% for both
+-->
+- 2026-11-30 18:39 `flash-to-decorator`: modify profiling to match the `research-infra`-style decorator
+<!-- NOTES
+Changes: modify all profiling.py code to fit inside the decorator-style framework
+Expected: no change in results; code change for cleanliness + profiling run before merging into main
+Results: 
+-->

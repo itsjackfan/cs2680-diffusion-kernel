@@ -225,5 +225,7 @@ __marimo__/
 .gitinfo
 .gitinfo-vllm
 .venv.lock
-.codex/worktrees/
-.codex/config.local.toml
+.pi/
+.vscode/
+.python-version
+uv.lock
