@@ -13,12 +13,13 @@ from src.duo import alpha
 @triton.jit
 def _flash_sample(logits_ptr, x_ptr, out_ptr, coef_ptr, seed, V, BLOCK_V: tl.constexpr, DTYPE: tl.constexpr,
                   ACC: tl.constexpr):
-    """DTYPE: posterior + score arithmetic. ACC: exp/log, logsumexp and argmax (tl.exp/tl.log take fp32/fp64 only)."""
+    """DTYPE: per-element posterior + score arithmetic. ACC: schedule scalars (alpha_s - alpha_t cancels in bf16),
+    exp/log, logsumexp and argmax (tl.exp/tl.log take fp32/fp64 only)."""
     row = tl.program_id(0)
     base = logits_ptr + row.to(tl.int64) * V
     x = tl.load(x_ptr + row)
-    alpha_s = tl.load(coef_ptr).to(DTYPE)
-    alpha_t = tl.load(coef_ptr + 1).to(DTYPE)
+    alpha_s = tl.load(coef_ptr).to(ACC)
+    alpha_t = tl.load(coef_ptr + 1).to(ACC)
 
     m = tl.full((), float("-inf"), ACC)
     s = tl.zeros((), ACC)
@@ -31,9 +32,12 @@ def _flash_sample(logits_ptr, x_ptr, out_ptr, coef_ptr, seed, V, BLOCK_V: tl.con
     lse = m + tl.log(s)
 
     alpha_ts = alpha_t / alpha_s
-    d_alpha = alpha_s - alpha_t
-    p_x = tl.exp(tl.load(base + x).to(ACC) - lse).to(DTYPE)
-    den = alpha_t * V * p_x + 1 - alpha_t
+    c_x = (alpha_t * V).to(DTYPE)
+    c_xt = (alpha_ts - alpha_t).to(DTYPE)
+    c_p = (alpha_s - alpha_t).to(DTYPE)
+    c_u = ((1 - alpha_ts) * (1 - alpha_s) / V).to(DTYPE)
+    p_x = tl.exp(tl.load(base + x).to(ACC) - lse)
+    den = (alpha_t * V * p_x + 1 - alpha_t).to(DTYPE)
     best = tl.full((), -1.0, ACC)
     best_i = tl.zeros((), tl.int64)
     for start in range(0, V, BLOCK_V):
@@ -41,8 +45,7 @@ def _flash_sample(logits_ptr, x_ptr, out_ptr, coef_ptr, seed, V, BLOCK_V: tl.con
         mask = offs < V
         p = tl.exp(tl.load(base + offs, mask=mask, other=float("-inf")).to(ACC) - lse).to(DTYPE)
         xt = (offs == x).to(DTYPE)
-        q = (alpha_t * V * p * xt + (alpha_ts - alpha_t) * xt + d_alpha * p
-             + (1 - alpha_ts) * (1 - alpha_s) / V) / den
+        q = (c_x * p * xt + c_xt * xt + c_p * p + c_u) / den
         u = tl.rand(seed, row * V + offs).to(ACC)
         g = (1e-10 - tl.log(u + 1e-10)).to(DTYPE)
         score = tl.where(mask, (q / g).to(ACC), -1.0)
