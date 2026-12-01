@@ -9,7 +9,7 @@ import numpy as np
 import torch
 from hydra.utils import instantiate
 from omegaconf import OmegaConf
-from research_infra.monitoring import Logger, count_tokens, latency_profiling, memory_profiling, meter
+from research_infra.monitoring import Logger, count_tokens, latency_profiling, memory_profiling, meter, profile
 from research_infra.run_dir import mark_done, prepare_run_dir
 
 from src.evals import entropy, gen_ppl, load_judge
@@ -37,6 +37,15 @@ def main(cfg):
     engine.generate(ev.batch_size, ev.steps)  # warmup: autotune / lazy init stay out of the timings
     with meter.split("test"):
         tokens_NL = torch.cat([generate(engine, ev.batch_size, ev.steps) for _ in range(ev.n_samples // ev.batch_size)])
+    run_metrics = meter.drain()
+    profile_metrics = {}
+    if "profile_steps" in ev:
+        with meter.split("test"), profile():
+            engine.generate(ev.batch_size, ev.profile_steps)
+        profile_metrics = meter.drain()
+        for key in profile_metrics:
+            if key.endswith("/region_ms"):
+                profile_metrics[key] /= ev.profile_steps + 1
 
     tok, judge = load_judge(ev.judge, cfg.device)
     texts = tok.batch_decode(tokens_NL.clamp_max(tok.vocab_size - 1))  # Duo's extra id 50257 decodes as EOS
@@ -44,8 +53,8 @@ def main(cfg):
         for toks, text in zip(tokens_NL.tolist(), texts):
             f.write(json.dumps({"tokens": toks, "text": text}) + "\n")
 
-    logger.log({"test/gen_ppl": gen_ppl(texts, tok, judge, ev.judge_batch_size), "test/entropy": entropy(tokens_NL)},
-               step=0)
+    logger.log({"test/gen_ppl": gen_ppl(texts, tok, judge, ev.judge_batch_size), "test/entropy": entropy(tokens_NL),
+                **run_metrics, **profile_metrics}, step=0)
     logger.finish()
     mark_done(run_dir)
 

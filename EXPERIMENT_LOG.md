@@ -21,15 +21,36 @@ Results: yes, memory-bound indeed
 QUESTION: can we improve performance to be less memory-bound by improving the sampling kernel?
 HYPOTHESIS: replacing the memory-bound kernel with an online softmax and sample in the same way FlashAttention does will drastically improve memory bandwidth and reduce sampling speed
 
-- 2026-11-30 00:17 `flash-kernel`: introduce FlashAttn-style tiled and fused kernel across the softmax/posterior/categorical draw operations to improve memory usage and sampling speed
+
+- 2026-11-30 00:17 `flash-kernel` [24181](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-flash-kernel_eval-batch_size-1) [24182](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-flash-kernel_eval-batch_size-8) [24230](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-flash-kernel_eval-batch_size-1) [24231](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-flash-kernel_eval-batch_size-8) [24232](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-flash-kernel_eval-batch_size-1) [24233](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-flash-kernel_eval-batch_size-8): introduce FlashAttn-style tiled and fused kernel across the softmax/posterior/categorical draw operations to improve memory usage and sampling speed
 <!-- NOTES
-Changes: FlashAttn-style softmax; tiled and online posterior sampling using one global noise draw and two passes for lse and sampling calculation for exact match; kernel written in fp64
+Changes: FlashAttn-style softmax; tiled and online posterior sampling using one global noise draw and two passes for lse and sampling calculation for exact match; kernel written in fp64 + globally fused sampling kernel across all 3 steps
 Expected: significantly reduced memory, but no significant change in latency
 Results: peak memory dropped by 2.3x at batch 1 and 5.4x at batch 8; latency barely dropped and throughput increased by 60-70% for both
 -->
-- 2026-11-30 18:39 `flash-to-decorator`: modify profiling to match the `research-infra`-style decorator
+- 2026-11-30 18:39 `flash-to-decorator` [25171](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-flash-to-decorator_engine-hf_eval-batch_size-1) [25172](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-flash-to-decorator_engine-hf_eval-batch_size-8) [25173](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-flash-to-decorator_engine-hf_flash_eval-batch_size-1) [25174](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-flash-to-decorator_engine-hf_flash_eval-batch_size-8): modify profiling to match the `research-infra`-style decorator
 <!-- NOTES
 Changes: modify all profiling.py code to fit inside the decorator-style framework
 Expected: no change in results; code change for cleanliness + profiling run before merging into main
 Results: 
 -->
+- 2026-11-30 19:16 `sample-only-fasrc` [65109633](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-sample-only-fasrc): profile the sampling kernel using NCU on the FASRC cluster to determine what further optimisations can be made
+<!-- NOTES
+Changes: add FASRC launcher and sync to run one forward pass on NCU
+Expected: no change in results overall, just more fine-grained information on how sampling kernel works
+Results: generally compute-bound; fp32 and bf16 versions of the kernel are probably helpful
+--> 
+- 2026-12-01 16:59 `fp32-bf16-kernel` [27324](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-fp32-bf16-kernel_engine-hf_flash_fp32_eval-genppl_eval-batch_size-1) [27325](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-fp32-bf16-kernel_engine-hf_flash_fp32_eval-genppl_eval-batch_size-8) [27326](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-fp32-bf16-kernel_engine-hf_flash_fp32_eval-profile_eval-batch_size-1) [27327](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-fp32-bf16-kernel_engine-hf_flash_fp32_eval-profile_eval-batch_size-8) [27328](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-fp32-bf16-kernel_engine-hf_flash_bf16_eval-genppl_eval-batch_size-1) [27329](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-fp32-bf16-kernel_engine-hf_flash_bf16_eval-genppl_eval-batch_size-8) [27330](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-fp32-bf16-kernel_engine-hf_flash_bf16_eval-profile_eval-batch_size-1) [27331](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-fp32-bf16-kernel_engine-hf_flash_bf16_eval-profile_eval-batch_size-8) [65340227](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-fp32-bf16-kernel_engine-hf_flash_fp32) [65340231](https://wandb.ai/jackfandev-harvard-university/cs2680-diffusion-kernel/runs/flash-sample-fp32-bf16-kernel_engine-hf_flash_bf16): add fp32 and bf16 versions of the flash-sample kernel to get closer to the ridge point on the given hardware
+<!-- NOTES
+Changes: introduce fp32 and bf16 versions of the flash-sample kernel
+Expected: much closer to ridge point because more FLOPs are accessible given lower quantisation
+Results: 
+- standard bf16 (calculating in fp32 then converting directly) causes rounding errors and breaks the diffusion process in low alpha-difference regimes, causing token collapses
+- no noticeable collapse in performance despite the fp64 implementation from the original Duo paper / model; DRAMATIC improvement in latency
+--> 
+- 2026-12-01 17:59 `quant-analysis`: analytical ablation comparing error ranges and potential inconsistencies across fp64, fp32, and bf16 kernels at inference-time
+<!-- NOTES
+Changes: no kernel changes; analytical runs only
+Expected: lower bit width should mean less precision/higher error
+Results: plots in cs2680:/shared/home/jaf7025/cs2680-diffusion-kernel/flash-sample/outputs/quant-analysis/; negligible error for both (0.14% and 0.75% respectively), and everything matches
+--> 

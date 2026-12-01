@@ -1,0 +1,2 @@
+_target_: src.engine.HFFlashEngine
+dtype: bfloat16   # posterior + score arithmetic in bf16; exp/log, logsumexp and argmax in fp32 (Triton limit)

@@ -1,0 +1,9 @@
+defaults:
+  - genppl
+  - _self_
+
+n_samples: 8
+batch_size: 1
+steps: 8
+judge_batch_size: 8
+profile_steps: 4

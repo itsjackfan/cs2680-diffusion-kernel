@@ -12,6 +12,7 @@ import torch.nn.functional as F
 from einops import rearrange
 from huggingface_hub import snapshot_download
 from safetensors.torch import load_file
+from research_infra.monitoring import bytes_profiling, flops_profiling
 
 
 class LayerNorm(nn.Module):
@@ -52,14 +53,41 @@ class Block(nn.Module):
         self.mlp = nn.Sequential(nn.Linear(dim, 4 * dim), nn.GELU(approximate="tanh"), nn.Linear(4 * dim, dim))
         self.adaLN_modulation = nn.Linear(cond_dim, 6 * dim)
 
-    def forward(self, x_BLD, cos_LK, sin_LK, c_BC):
+    @flops_profiling("adaln", lambda self, x_BLD, c_BC: 2 * c_BC.shape[0] * c_BC.shape[-1] * 6 * x_BLD.shape[-1]
+                     + 20 * x_BLD.numel())
+    @bytes_profiling("adaln", lambda self, x_BLD, c_BC: 2 * (6 * c_BC.shape[-1] * x_BLD.shape[-1]
+                     + 4 * x_BLD.numel()))
+    def _adaln(self, x_BLD, c_BC):
         shift1, scale1, gate1, shift2, scale2, gate2 = self.adaLN_modulation(c_BC)[:, None].chunk(6, -1)
         h_BLD = self.norm1(x_BLD) * (1 + scale1) + shift1
+        return h_BLD, gate1.squeeze(1), scale2.squeeze(1), shift2.squeeze(1), gate2.squeeze(1)
+
+    @flops_profiling("attention", lambda self, h_BLD, cos_LK, sin_LK: 2 * h_BLD.numel() * 3 * h_BLD.shape[-1]
+                     + 4 * h_BLD.shape[0] * h_BLD.shape[1] ** 2 * h_BLD.shape[-1]
+                     + 2 * h_BLD.numel() * h_BLD.shape[-1])
+    @bytes_profiling("attention", lambda self, h_BLD, cos_LK, sin_LK: 2 * (4 * h_BLD.shape[-1] ** 2
+                     + 2 * h_BLD.numel()))
+    def _attention(self, h_BLD, cos_LK, sin_LK):
         q, k, v = rearrange(self.attn_qkv(h_BLD), "b l (three h k) -> three b l h k", three=3, h=self.n_heads)
         q, k = rotary(q, cos_LK, sin_LK).to(v.dtype), rotary(k, cos_LK, sin_LK).to(v.dtype)
         a_BHLK = F.scaled_dot_product_attention(q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2))
-        x_BLD = x_BLD + gate1 * self.attn_out(rearrange(a_BHLK, "b h l k -> b l (h k)"))
-        return x_BLD + gate2 * self.mlp(self.norm2(x_BLD) * (1 + scale2) + shift2)
+        return self.attn_out(rearrange(a_BHLK, "b h l k -> b l (h k)"))
+
+    @flops_profiling("adaln", lambda self, x_BLD, scale_BD, shift_BD: 20 * x_BLD.numel())
+    @bytes_profiling("adaln", lambda self, x_BLD, scale_BD, shift_BD: 8 * x_BLD.numel())
+    def _adaln2(self, x_BLD, scale_BD, shift_BD):
+        return self.norm2(x_BLD) * (1 + scale_BD[:, None]) + shift_BD[:, None]
+
+    @flops_profiling("mlp", lambda self, h_BLD: 16 * h_BLD.numel() * h_BLD.shape[-1])
+    @bytes_profiling("mlp", lambda self, h_BLD: 2 * (8 * h_BLD.shape[-1] ** 2 + 2 * h_BLD.numel()))
+    def _mlp(self, h_BLD):
+        return self.mlp(h_BLD)
+
+    def forward(self, x_BLD, cos_LK, sin_LK, c_BC):
+        h_BLD, gate1, scale2, shift2, gate2 = self._adaln(x_BLD, c_BC)
+        x_BLD = x_BLD + gate1[:, None] * self._attention(h_BLD, cos_LK, sin_LK)
+        h_BLD = self._adaln2(x_BLD, scale2, shift2)
+        return x_BLD + gate2[:, None] * self._mlp(h_BLD)
 
 
 class FinalLayer(nn.Module):
@@ -69,6 +97,10 @@ class FinalLayer(nn.Module):
         self.linear = nn.Linear(dim, vocab_size)
         self.adaLN_modulation = nn.Linear(cond_dim, 2 * dim)
 
+    @flops_profiling("output_proj", lambda self, x_BLD, c_BC: 2 * x_BLD.shape[0] * x_BLD.shape[1]
+                     * x_BLD.shape[2] * self.linear.out_features + 4 * c_BC.numel() * x_BLD.shape[-1])
+    @bytes_profiling("output_proj", lambda self, x_BLD, c_BC: 2 * (x_BLD.shape[-1] * self.linear.out_features
+                     + x_BLD.numel() + x_BLD.shape[0] * x_BLD.shape[1] * self.linear.out_features))
     def forward(self, x_BLD, c_BC):
         shift, scale = self.adaLN_modulation(c_BC)[:, None].chunk(2, -1)
         return self.linear(self.norm_final(x_BLD) * (1 + scale) + shift)
@@ -137,14 +169,22 @@ def sample_categorical(p_BLV):
     return (p_BLV / (1e-10 - (torch.rand_like(p_BLV) + 1e-10).log())).argmax(-1)
 
 
+@flops_profiling("sampling", lambda logits_BLV, x_BL, alpha_s, alpha_t: 20 * logits_BLV.numel())
+@bytes_profiling("sampling", lambda logits_BLV, x_BL, alpha_s, alpha_t:
+                 2 * logits_BLV.numel() + 8 * x_BL.numel())
+def sample_logits(logits_BLV, x_BL, alpha_s, alpha_t):
+    p_x0_BLV = logits_BLV.double().log_softmax(-1).exp()
+    return sample_categorical(posterior(p_x0_BLV, x_BL, alpha_s, alpha_t))
+
+
 @torch.no_grad()
 def ancestral_step(dit, x_BL, t, s, noise_eps):
     """One step from time t to s; s = 0 is the final noise-removal step (alpha_s = 1)."""
     alpha_t = alpha(torch.tensor(t, dtype=torch.float64, device=x_BL.device), noise_eps)
     alpha_s = alpha(torch.tensor(s, dtype=torch.float64, device=x_BL.device), noise_eps) if s > 0 else alpha_t ** 0
     sigma_B = (-alpha_t.log()).float().expand(x_BL.shape[0])
-    p_x0_BLV = dit(x_BL, sigma_B).double().log_softmax(-1).exp()
-    return sample_categorical(posterior(p_x0_BLV, x_BL, alpha_s, alpha_t))
+    logits_BLV = dit(x_BL, sigma_B)
+    return sample_logits(logits_BLV, x_BL, alpha_s, alpha_t)
 
 
 @torch.no_grad()
