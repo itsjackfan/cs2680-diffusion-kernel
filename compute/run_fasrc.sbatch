@@ -19,7 +19,7 @@ nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv > "$D/gpu.t
 uv pip freeze > "$D/freeze.txt"
 case "${PROFILE_NCU:-}" in
   kernel) NCU_ARGS=(--kernel-name 'regex:.*flash_sample.*' --launch-count 1) ;;
-  graph) NCU_ARGS=(--profile-from-start off --graph-profiling graph --launch-count 1) ;;  # src/run.py starts it
+  graph) NCU_ARGS=(--nvtx --nvtx-include 'graph_step/' --graph-profiling graph --launch-count 1) ;;  # one replay
 esac
 if [ -n "${PROFILE_NCU:-}" ]; then
   ncu "${NCU_ARGS[@]}" \

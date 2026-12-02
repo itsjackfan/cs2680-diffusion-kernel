@@ -13,10 +13,11 @@ from research_infra.monitoring import Logger, count_tokens, latency_profiling, m
 from research_infra.run_dir import mark_done, prepare_run_dir
 
 from src.evals import entropy, gen_ppl, load_judge
-from src.metrics import samples_per_s, step_ms
+from src.metrics import peak_reserved_gb, samples_per_s, step_ms
 
 
 @latency_profiling("generate")
+@peak_reserved_gb("generate")
 @memory_profiling("generate")
 @samples_per_s("generate")
 @step_ms("generate")
@@ -35,8 +36,6 @@ def main(cfg):
     engine = instantiate(cfg.engine, model=cfg.model, device=cfg.device, seed=cfg.seed, _recursive_=False)
 
     engine.generate(ev.batch_size, ev.steps)  # warmup: autotune / lazy init / graph capture stay out of the timings
-    if cfg.ncu:  # ncu --profile-from-start off starts profiling here
-        torch.cuda.cudart().cudaProfilerStart()
     with meter.split("test"):
         tokens_NL = torch.cat([generate(engine, ev.batch_size, ev.steps) for _ in range(ev.n_samples // ev.batch_size)])
     run_metrics = meter.drain()

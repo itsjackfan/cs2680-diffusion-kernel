@@ -148,7 +148,8 @@ def sample_graph(gs, n, length, vocab_size, steps, bos_id, t_eps=1e-5, noise_eps
         gs.coef.copy_(coef_S2[i])
         gs.sigma_B.copy_(sigma_S[i].expand(n))
         gs.seed.copy_(seed_S[i:i + 1])
-        gs.graph.replay()
+        with torch.cuda.nvtx.range("graph_step"):  # ncu --nvtx-include graph_step/ (compute/run_fasrc.sbatch)
+            gs.graph.replay()
     x_BL = gs.x_BL.clone()
     x_BL[:, 0] = bos_id
     return x_BL
