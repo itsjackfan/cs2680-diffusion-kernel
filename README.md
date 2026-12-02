@@ -2,7 +2,13 @@
 
 Profiling and fused kernels for uniform-state diffusion LMs (Duo first), served through a vLLM fork, run on the
 CS2680 cluster (SLURM), tracked in WandB. Proposal: [CS2680_Proposal.pdf](CS2680_Proposal.pdf).
-**Read [AGENTS.md](AGENTS.md) first** (protocol, workflow, metrics, code idioms).
+Blog post: [HarvardMadSys/cs2680-blog#79](https://github.com/HarvardMadSys/cs2680-blog/pull/79).
+
+Stack for every reported number: Python 3.12, PyTorch 2.13.0, transformers 5.17.0, vLLM fork v0.31.0
+(`third_party/vllm`, branch `cs2680`), Triton as bundled with PyTorch. Timing: RTX PRO 4500 Blackwell (32 GB, driver
+580.126.20). Nsight Compute: RTX PRO 6000 (FASRC, locked clocks). Workload: unconditional generation of 1,024-token
+canvases with the `s-sahoo/duo` checkpoint (tokenizer `gpt2`); seed 0, one run per configuration. Each run's `config.yaml`
+and `gpu.txt` under `results/` record its exact code commit, vLLM commit and GPU.
 
 ## Setup
 
