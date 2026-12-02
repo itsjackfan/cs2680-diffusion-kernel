@@ -71,6 +71,7 @@ class FASRC(CS2680):
     root = PurePosixPath("/n/holylabs/ydu_lab/Lab")
     user = "jfan425"
     host = "fasrc"
+    rsync_filters = (f"--exclude={F}",)  # HF engine only (no vLLM install in run_fasrc.sbatch); ~7k small files
 
     def command(self, run):
         export = [f"--export=ALL,PROFILE_NCU={run.cfg.ncu}"] if run.cfg.ncu else []
