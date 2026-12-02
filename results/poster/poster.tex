@@ -16,34 +16,28 @@
 
 \Sub{Uniform-state diffusion LMs}
 \begin{itemize}
-  \item \textbf{Uniform-state models} corrupt tokens toward random vocabulary tokens instead of a mask, so any token can change at any step.
-  \item \textbf{Duo} distils 1,024 sampling steps down to 8.
+  \item \textbf{Uniform-state models} corrupt tokens toward a uniform distribution over the vocabulary instead of a mask, so any token can change at any step.
+  % \item \textbf{Duo} links uniform-state diffusion to Gaussian diffusion and distils 1,024 sampling steps down to 8; uniform models stay competitive up to 10B parameters.
 \end{itemize}
-\Img{bg_canvas.pdf}
+\Fig{bg_canvas.pdf}{}
 
 \Sub{Why each step is expensive}
 \begin{enumerate}
-    \item \textbf{No exact KV cache:} every step recomputes the whole canvas.
-    \item \textbf{Vocabulary-sized sampling:} a softmax and draw over 50k tokens at every position, in fp64.
+    \item \textbf{No exact KV cache:} attention is bidirectional and no token is ever final, so every step recomputes the whole canvas.
+    \item \textbf{Vocabulary-sized sampling:} every position takes a softmax, posterior and categorical draw over the full vocabulary, in fp64 in the reference sampler.
 \end{enumerate}
 
 \Sub{Related work}
 \begin{itemize}
-    \item \textbf{Few-step samplers} cut the number of steps, not their cost.
-    \item \textbf{Diffusion KV caches} shrink the transformer, so sampling grows.
-    \item \textbf{DiffusionGemma, DART:} sampling is up to 71\% of latency.
+    \item \textbf{Few-step samplers} (consistency distillation, $\Psi$-samplers, IDLM) target reducing the number of forward passes as a lever to cost, leaving the memory/compute cost of each pass as is.
+    \item \textbf{Diffusion KV caches} (dKV-Cache, Fast-dLLM, block-wise caching) improve computation reuse for the transformer as in standard autoregressive KV caches, shifting latency to per-step sampling calculations.
+    \item \textbf{Duo++, Cut Cross-Entropy:} avoid materialising vocabulary-sized tensors in training.
 \end{itemize}
 
-\Key{No work profiles or fuses the cost of each step for uniform-state models.}
+\Key{There exists no comprehensive profiling or inference kernel work for uniform-state diffusion models. As a result, much of the latency improvement for parallel-decode diffusion models remains unrealised.}
 
-\Sub{Model and hardware}
-\begin{itemize}
-  \item \textbf{Duo} (OpenWebText): 12-block DiT, 170M parameters, 50k vocabulary, 1,024-token canvas.
-  \item \textbf{RTX PRO 4500} Blackwell: 202 TFLOP/s, 896 GB/s.
-\end{itemize}
-
-\Section{Next steps}
-\textbf{Caching} and \textbf{larger vocabularies} (DiffusionGemma, 262k tokens).
+% \Section{Next steps}
+% \textbf{Caching} (sampling grows as a share of each step) and \textbf{larger vocabularies} (DiffusionGemma, 262k tokens).
 
 \end{minipage}%
 \hfill
@@ -52,22 +46,27 @@
 
 \Section{Method}
 
-\Sub{(a) One denoising step}
+\textbf{Goal:} profile a model forward pass to improve per-step latency via a suite of custom kernels on standard HF/PyTorch and vLLM inference.
+
+\Sub{(a) Setup}
+\begin{itemize}
+  \item \textbf{Model:} Duo (OpenWebText), a 12-block DiT, hidden size 768, about 170M parameters, 50,258-token vocabulary, 1,024-token canvas.
+  \item \textbf{Hardware:} RTX PRO 4500 Blackwell (32 GB; 202 TFLOP/s, 896 GB/s) for timing, RTX PRO 6000 for Nsight Compute.
+\end{itemize}
 \Img{method_arch.pdf}
 
-\Sub{(b) Profile and roofline (batch 8)}
-\noindent\begin{minipage}[c]{0.48\linewidth}\Img{method_breakdown.pdf}\end{minipage}%
+\Sub{(b) Profiling and roofline}
+\noindent\begin{minipage}[c]{0.5\linewidth}\Img{method_breakdown.pdf}\end{minipage}%
 \hfill
-\begin{minipage}[c]{0.48\linewidth}\Img{method_roofline.pdf}\end{minipage}
+\begin{minipage}[c]{0.46\linewidth}\Img{method_roofline.pdf}\end{minipage}
 
-\Sub{(c) Fuse the step}
+{\CaptionSize\color{Muted}Per-region profiler time against an analytic FLOP / byte model (batch 8). The reference sampler is 86\% of a step at 0.04 TFLOP/s, far below the memory roof.}\par
+
+\Sub{(c) Fusing the step}
 \begin{enumerate}
-  \item \textbf{Fused sampler:} one Triton kernel, nothing vocabulary-sized in memory.
-  \item \textbf{bf16:} 9.46 → 0.40 ms per sampler call.
-  \item \textbf{max-fuse:} 46 → 8 kernels per block, one CUDA graph per step.
-  \item \textbf{vLLM:} the same model, served with CUDA graphs.
+  \item \textbf{Fused, Flash-style sampler at \texttt{bf16}:} tiled Duo sampling step in a custom Triton kernel, leveraging online logsumexp. This prevents large, vocabulary-sized tensors from being read from/written to memory, and allows per-step math to be conducted in bf16 to improve compute-efficiency.
+  \item \textbf{CUDA graph and remaining fusions:} fuse kernels into 8 overall steps (residual + LayerNorm + modulation, rotary, GELU epilogue), with bf16 weights, reducing per-kernel launch overhead (especially targeting kernels whose computation took less time than the actual kernel launch). With the finalised setup, capture all kernels in one CUDA graph to prevent eager launch computations and allow single-replay, further reducing latency.
 \end{enumerate}
-\Fig{method_ncu.pdf}{Nsight Compute, one step: fusion moves work off DRAM.}
 
 \end{minipage}%
 \hfill
@@ -77,17 +76,15 @@
 \Section{Results}
 
 \Sub{HF: 9× faster per step}
-\Img{result_ladder.pdf}
+\Fig{result_ladder.pdf}{RTX PRO 4500, 8-step profile runs.}
+\Img{result_ncu.pdf}
+{\CaptionSize\color{Muted}Nsight Compute, one step: fusion balances memory and compute.}\par
 
-\Sub{10× less memory}
-\Img{result_memory.pdf}
-
-\Sub{Deployed in vLLM}
+\Sub{vLLM deployment}
 \Img{result_vllm.pdf}
-\Key{8–12× the baseline vLLM port.}
+\Key{The custom kernel setup allows for more than 8.3–11.5× throughput the baseline vLLM port of Duo. }
+\Fig{result_quality.pdf}{Gen-ppl only at matched entropy $H$.}
 
-\Sub{Same sample quality}
-\Img{result_quality.pdf}
 
 \end{minipage}
 

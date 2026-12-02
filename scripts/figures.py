@@ -232,7 +232,7 @@ def poster(runs):
         method_arch()
         method_breakdown(at)
         method_roofline(at, json.loads((POSTER / "kernel_stats.json").read_text()))
-        method_ncu(runs)
+        result_ncu(runs)
         result_ladder(at)
         result_memory(at)
         result_vllm(at)
@@ -324,7 +324,7 @@ def method_roofline(at, stats):
         ax.plot(ref[f"test/perf/{r}/intensity"], ref[f"test/perf/{r}/tflops"], "o", color=MUTED, ms=8)
     x, y = ref["test/perf/sampling/intensity"], ref["test/perf/sampling/tflops"]
     ax.plot(x, y, "o", color=ACCENT, ms=9)
-    tag(x, y, "ref. sampler", 8, -4, INK)
+    tag(x, y, "ref. sampler", 8, -14, INK)
     m = at[("flash bf16", 8, "profile")]
     x, y = m["test/perf/sampling/intensity"], m["test/perf/sampling/tflops"]
     ax.plot(x, y, "D", color=ACCENT, ms=8, mfc="white", mew=2.2)
@@ -336,7 +336,7 @@ def method_roofline(at, stats):
     tag(0.75, 0.4, "fused LN, rotary", 6, -24, ACCENT)
     flops = sum(ref[f"test/perf/{r}/flops"] for r in ("sampling", "attention", "mlp", "output_proj", "adaln"))
     nbytes = sum(ref[f"test/perf/{r}/bytes"] for r in ("sampling", "attention", "mlp", "output_proj", "adaln"))
-    for l, c, fc, name, dx in (("HF reference", INK, INK, "ref. step", 10), ("max-fuse + graph", ACCENT, ACCENT, "fused step", -10)):
+    for l, c, fc, name, dx in (("HF reference", INK, INK, "ref. step", 10), ("max-fuse + graph", ACCENT, ACCENT, "fused step", 10)):
         y = flops / metric(at[(l, 8, "profile")], "step_ms") / 1e9
         ax.plot(flops / nbytes, y, "*", color=c, mfc=fc, ms=16)
         tag(flops / nbytes, y, name, dx, -5, c)
@@ -347,28 +347,24 @@ def method_roofline(at, stats):
     save(fig, "method_roofline")
 
 
-def method_ncu(runs):
+def result_ncu(runs):
     """Nsight Compute, one CUDA-graph replay (= one step): DRAM and SM % of peak vs batch, unfused vs max-fuse."""
     by = defaultdict(dict)
     for r in runs:
         if r["mode"] == "ncu" and "graph" in r["label"]:
             by[r["label"]][r["batch"]] = ncu(r["dir"])["graph"]
-    fig, axes = plt.subplots(1, 2, figsize=(WIDE, 2.0), sharey=True, gridspec_kw={"wspace": 0.45})
-    for ax, key, title in zip(axes, ("DRAM Throughput", "Compute (SM) Throughput"), ("DRAM", "compute (SM)")):
-        for l, c, name in (("flash bf16 + graph", MUTED, "unfused"), ("max-fuse + graph", ACCENT, "max-fuse")):
+    fig, axes = plt.subplots(1, 2, figsize=(W, 2.1), sharey=True, gridspec_kw={"wspace": 0.55})
+    for ax, key, title in zip(axes, ("DRAM Throughput", "Compute (SM) Throughput"), ("DRAM", "compute")):
+        for l, c, name in (("flash bf16 + graph", MUTED, "unfused"), ("max-fuse + graph", ACCENT, "fused")):
             bs = sorted(by[l])
             ys = [by[l][b][key] for b in bs]
             ax.plot(bs, ys, "-", color=c, lw=2.5, marker="o", ms=6)
-            ax.text(bs[-1] * 1.25, ys[-1], name, va="center", fontsize=MID, color=c)
-        ax.set(xscale="log", xlim=(0.8, 500), ylim=(0, 80))
-        ax.set_title(title, fontsize=MID)
+            ax.text(bs[-1] * 1.25, ys[-1], name, va="center", fontsize=SIDE, color=c)
+        ax.set(xscale="log", xlim=(0.8, 900), ylim=(0, 80), title=title, xlabel="batch")
         ax.set_xticks([1, 8, 64], ["1", "8", "64"])
         ax.minorticks_off()
-        ax.set_xlabel("batch", fontsize=MID)
-        ax.tick_params(labelsize=MID)
-    axes[0].set_ylabel("% of peak", fontsize=MID)
-    save(fig, "method_ncu")
-
+    axes[0].set_ylabel("% of peak")
+    save(fig, "result_ncu")
 
 def result_ladder(at):
     names = [("HF reference", "reference"), ("flash bf16", "fused sampler"), ("max-fuse", "max-fuse"),
