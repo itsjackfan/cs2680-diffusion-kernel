@@ -12,12 +12,14 @@ from src.duo import alpha
 
 @triton.jit
 def _flash_sample(logits_ptr, x_ptr, out_ptr, coef_ptr, seed, V, BLOCK_V: tl.constexpr, DTYPE: tl.constexpr,
-                  ACC: tl.constexpr):
+                  ACC: tl.constexpr, SEED_PTR: tl.constexpr):
     """DTYPE: per-element posterior + score arithmetic. ACC: schedule scalars (alpha_s - alpha_t cancels in bf16),
     exp/log, logsumexp and argmax (tl.exp/tl.log take fp32/fp64 only)."""
     row = tl.program_id(0)
     base = logits_ptr + row.to(tl.int64) * V
     x = tl.load(x_ptr + row)
+    if SEED_PTR:  # CUDA graphs freeze scalar args; the graph path reads the per-step seed from device memory
+        seed = tl.load(seed)
     alpha_s = tl.load(coef_ptr).to(ACC)
     alpha_t = tl.load(coef_ptr + 1).to(ACC)
 
@@ -74,7 +76,7 @@ def flash_sample(logits_BLV, x_BL, alpha_s, alpha_t, seed, dtype=torch.float64, 
     coef = torch.stack([alpha_s, alpha_t]).to(device=x_BL.device, dtype=torch.float64)
     DTYPE, ACC = TL_DTYPES[dtype]
     _flash_sample[(B * L,)](logits_BLV.contiguous(), x_BL.contiguous(), out_BL, coef, seed, V, BLOCK_V=block_v,
-                            DTYPE=DTYPE, ACC=ACC)
+                            DTYPE=DTYPE, ACC=ACC, SEED_PTR=isinstance(seed, torch.Tensor))
     return out_BL
 
 
@@ -98,5 +100,56 @@ def sample(dit, n, length, vocab_size, steps, bos_id, t_eps=1e-5, noise_eps=1e-3
         sigma_B = (-alpha_t.log()).float().expand(n)
         seed = torch.randint(2**31 - 1, (1,)).item()
         x_BL = flash_sample(dit(x_BL, sigma_B), x_BL, alpha_s, alpha_t, seed, dtype)
+    x_BL[:, 0] = bos_id
+    return x_BL
+
+
+class GraphStep:
+    """One denoising step (BOS pin -> forward -> flash_sample) captured once as a CUDA graph for a fixed batch n.
+    Per-step values live in device buffers (coef = [alpha_s, alpha_t], sigma_B, seed); replays only refill them."""
+
+    @torch.no_grad()
+    def __init__(self, dit, n, length, vocab_size, bos_id, dtype):
+        device = next(dit.parameters()).device
+        self.x_BL = torch.zeros(n, length, dtype=torch.int64, device=device)  # no RNG draw: matches sample()
+        self.coef = torch.tensor([0.6, 0.5], dtype=torch.float64, device=device)
+        self.sigma_B = torch.full((n,), 0.5, device=device)
+        self.seed = torch.zeros(1, dtype=torch.int32, device=device)
+
+        def step():
+            self.x_BL[:, 0] = bos_id
+            logits_BLV = dit(self.x_BL, self.sigma_B)
+            self.x_BL.copy_(flash_sample(logits_BLV, self.x_BL, self.coef[0], self.coef[1], self.seed, dtype))
+
+        stream = torch.cuda.Stream()  # warmup off the capture: Triton JIT, cuBLAS / SDPA workspaces
+        stream.wait_stream(torch.cuda.current_stream())
+        with torch.cuda.stream(stream):
+            step()
+        torch.cuda.current_stream().wait_stream(stream)
+        self.graph = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(self.graph):
+            step()
+
+
+@torch.no_grad()
+def sample_graph(gs, n, length, vocab_size, steps, bos_id, t_eps=1e-5, noise_eps=1e-3):
+    """sample() replayed through GraphStep gs: same RNG draws in the same order, so the same tokens.
+    The schedule and seeds are built on device up front, so the loop has no host syncs."""
+    device = gs.x_BL.device
+    gs.x_BL.copy_(torch.randint(0, vocab_size, (n, length), device=device))
+    ts = torch.linspace(1, t_eps, steps + 1).tolist() + [0.0]
+    alpha_t_S = alpha(torch.tensor(ts[:-1], dtype=torch.float64, device=device), noise_eps)
+    alpha_s_S = torch.cat([alpha(torch.tensor(ts[1:-1], dtype=torch.float64, device=device), noise_eps),
+                           alpha_t_S[-1:] ** 0])
+    coef_S2 = torch.stack([alpha_s_S, alpha_t_S], -1)
+    sigma_S = (-alpha_t_S.log()).float()
+    seed_S = torch.tensor([torch.randint(2**31 - 1, (1,)).item() for _ in ts[:-1]], dtype=torch.int32, device=device)
+    for i in range(len(ts) - 1):
+        gs.coef.copy_(coef_S2[i])
+        gs.sigma_B.copy_(sigma_S[i].expand(n))
+        gs.seed.copy_(seed_S[i:i + 1])
+        with torch.cuda.nvtx.range("graph_step"):  # ncu --nvtx-include graph_step/ (compute/run_fasrc.sbatch)
+            gs.graph.replay()
+    x_BL = gs.x_BL.clone()
     x_BL[:, 0] = bos_id
     return x_BL

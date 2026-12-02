@@ -17,10 +17,14 @@ mkdir -p "$TRITON_CACHE_DIR" "$TMPDIR"
 D=$(dirname "$1")
 nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv > "$D/gpu.txt"
 uv pip freeze > "$D/freeze.txt"
-if [ "${PROFILE_NCU:-0}" = 1 ]; then
-  ncu --kernel-name 'regex:.*flash_sample.*' --launch-count 1 \
+case "${PROFILE_NCU:-}" in
+  kernel) NCU_ARGS=(--kernel-name 'regex:.*flash_sample.*' --launch-count 1) ;;
+  graph) NCU_ARGS=(--nvtx --nvtx-include 'graph_step/' --graph-profiling graph --launch-count 1) ;;  # one replay
+esac
+if [ -n "${PROFILE_NCU:-}" ]; then
+  ncu "${NCU_ARGS[@]}" \
     --section SpeedOfLight --section MemoryWorkloadAnalysis --section ComputeWorkloadAnalysis \
-    --section Occupancy --section InstructionStats --export "$D/sample-only-fasrc" \
+    --section Occupancy --section InstructionStats --export "$D/$(basename "$D")" \
     uv run --no-sync python -m src.run "$1"
 else
   uv run --no-sync python -m src.run "$1"

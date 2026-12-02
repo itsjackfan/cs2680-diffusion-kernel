@@ -8,7 +8,7 @@
 #SBATCH --time=06:00:00
 #SBATCH --open-mode=append
 set -euo pipefail
-cd "$SLURM_SUBMIT_DIR"
+cd "${DK_CODE_DIR:-$SLURM_SUBMIT_DIR}"  # DK_CODE_DIR: set by srun steps in a held allocation (slurm.jobid)
 set -a; source ~/cs2680-diffusion-kernel/.env; set +a  # once per cluster: keys, shared by all <exp> dirs
 export PATH="$HOME/.local/bin:$PATH" VLLM_ENABLE_V1_MULTIPROCESSING=0  # in-process engine: src.run times it directly
 # venv: built by the first job of each synced <exp> dir (the login node is too small for uv); flock serialises sweeps.
