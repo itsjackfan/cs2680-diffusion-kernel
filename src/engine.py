@@ -71,7 +71,9 @@ class VLLMEngine:
     times it directly."""
 
     def __init__(self, model, device, seed, llm):
+        from omegaconf import OmegaConf
         from vllm import LLM
+        llm = OmegaConf.to_container(llm)  # nested kwargs (hf_overrides, compilation_config) as plain dicts
         self.model = model
         self.llm = LLM(model=model.hf_id, tokenizer=model.tokenizer, seed=seed, max_model_len=model.length + 1,
                        max_num_batched_tokens=llm.max_num_seqs * (model.length + 1), **llm)
