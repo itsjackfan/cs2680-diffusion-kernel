@@ -64,3 +64,9 @@ Changes: no kernel changes; capturing a CUDA graph to launch directly in one pas
 Expected: no change in results, slight improvement in terms of latency
 Results: 
 -->
+- 2026-12-01 20:35 `max-fuse`: fuse as much as possible in order to minimise downtime for kernels/bubbles for kernel launch
+<!--NOTES
+Changes: fuse all kernels for the preamble's residual + adaLN + modulate (used twice), RoPE, and MLPs; reduces kernel launches >5x
+Expected: drastic improvement in latency at bit-exact math results
+Results: 
+-->
