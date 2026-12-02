@@ -73,7 +73,7 @@ class FASRC(CS2680):
     host = "fasrc"
 
     def command(self, run):
-        export = ["--export=ALL,PROFILE_NCU=1"] if run.cfg.ncu else []
+        export = [f"--export=ALL,PROFILE_NCU={run.cfg.ncu}"] if run.cfg.ncu else []
         return shlex.join(["sbatch", "--parsable", f"--job-name={run.name}", "--partition=kempner_rtx",
                            "--account=kempner_ydu_lab", "--gres=gpu:nvidia_rtx_pro_6000_blackwell_server_edition:1",
                            "--cpus-per-gpu=16", "--mem-per-gpu=160G", "--time=00:30:00",

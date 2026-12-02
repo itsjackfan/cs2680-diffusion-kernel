@@ -34,7 +34,9 @@ def main(cfg):
     ev = cfg.eval
     engine = instantiate(cfg.engine, model=cfg.model, device=cfg.device, seed=cfg.seed, _recursive_=False)
 
-    engine.generate(ev.batch_size, ev.steps)  # warmup: autotune / lazy init stay out of the timings
+    engine.generate(ev.batch_size, ev.steps)  # warmup: autotune / lazy init / graph capture stay out of the timings
+    if cfg.ncu:  # ncu --profile-from-start off starts profiling here
+        torch.cuda.cudart().cudaProfilerStart()
     with meter.split("test"):
         tokens_NL = torch.cat([generate(engine, ev.batch_size, ev.steps) for _ in range(ev.n_samples // ev.batch_size)])
     run_metrics = meter.drain()

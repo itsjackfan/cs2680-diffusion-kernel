@@ -40,3 +40,16 @@ def test_lower_precision_near_oracle(dtype, max_mismatch, alpha_s, alpha_t):
 
     mismatch = (flash_sample(logits_BLV, x_BL, a_s, a_t, seed, dtype) != expected_BL).float().mean().item()
     assert mismatch <= max_mismatch
+
+
+@pytest.mark.parametrize("dtype", [torch.float64, torch.bfloat16])
+def test_graph_matches_eager(dtype):
+    """CUDA-graph replay draws the same RNG in the same order as eager sample(): identical tokens."""
+    from src.flash_sample import GraphStep, sample, sample_graph
+    from tests.conftest import EOS, TINY, tiny_dit
+    dit, V = tiny_dit().cuda(), TINY["vocab_size"]
+    torch.manual_seed(0)
+    eager_BL = sample(dit, 2, 8, V, 6, EOS, dtype=dtype)
+    gs = GraphStep(dit, 2, 8, V, EOS, dtype)
+    torch.manual_seed(0)
+    assert torch.equal(sample_graph(gs, 2, 8, V, 6, EOS), eager_BL)
