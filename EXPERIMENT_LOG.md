@@ -54,3 +54,11 @@ Changes: no kernel changes; analytical runs only
 Expected: lower bit width should mean less precision/higher error
 Results: plots in cs2680:/shared/home/jaf7025/cs2680-diffusion-kernel/flash-sample/outputs/quant-analysis/; negligible error for both (0.14% and 0.75% respectively), and everything matches
 --> 
+
+## fusion (branch: fusion)
+- 2026-12-01 18:58 `cuda-graph`: fuse the CUDA graph to minimise kernel launches
+<!-- NOTES
+Changes: no kernel changes; capturing a CUDA graph to launch directly in one pass instead of eager launching
+Expected: no change in results, slight improvement in terms of latency
+Results: 
+-->
