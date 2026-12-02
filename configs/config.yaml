@@ -8,7 +8,7 @@ exp: ???       # set by launcher: the `## <exp>` heading in EXPERIMENT_LOG.md
 name: ???      # set by launcher: <ablation>[_<key>=<val>...]
 run_dir: ???   # set by launcher: /shared/home/jaf7025/cs2680-diffusion-kernel/<exp>/outputs/<name>
 seed: 0
-slurm: {partition: gpu-cs2680-long, mem: 56G}   # gpu-g7-reserved: mem 28G (~30 GB host RAM)
+slurm: {partition: gpu-cs2680-long, mem: 56G, jobid: null}   # gpu-g7-reserved: mem 28G (~30 GB host RAM); jobid: held salloc allocation (CS2680)
 device: cuda
 ncu: false   # FASRC Nsight Compute: kernel = first flash_sample kernel | graph = first CUDA-graph replay
 git:
