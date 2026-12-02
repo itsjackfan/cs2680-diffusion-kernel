@@ -5,10 +5,10 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-uv run python -m research_infra.launch cuda-graph --force-override \
-  "engine=hf_flash_bf16,hf_graph_bf16 eval=profile eval.n_samples=64 eval.batch_size=1,8,16,32 slurm.partition=gpu-g7-reserved slurm.mem=28G wandb.mode=offline"
+uv run python -m research_infra.launch cuda-graph \
+  "engine=hf_flash_bf16,hf_graph_bf16 eval=profile eval.n_samples=64 eval.batch_size=1,8,16,32 slurm.partition=gpu-g7-reserved slurm.mem=28G wandb.mode=offline" --force-override
 
 git commit -qm "log: cuda-graph CS2680 rerun links" EXPERIMENT_LOG.md
 DK_CLUSTER=fasrc uv run python -m research_infra.sync
-DK_CLUSTER=fasrc uv run python -m research_infra.launch cuda-graph --force-override \
-  "ncu=graph engine=hf_graph_bf16 eval.n_samples=64 eval.steps=1 eval.batch_size=1,8,32,64 wandb.mode=offline"
+DK_CLUSTER=fasrc uv run python -m research_infra.launch cuda-graph \
+  "ncu=graph engine=hf_graph_bf16 eval.n_samples=64 eval.steps=1 eval.batch_size=1,8,32,64 wandb.mode=offline" --force-override
