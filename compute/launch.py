@@ -48,7 +48,8 @@ class CS2680(Cluster):
                                "--cpus-per-task=8", f"--mem={s.mem}", f"--job-name={run.name}",
                                f"--export=ALL,DK_CODE_DIR={run.code_dir}", f"--output={run.out_dir}/slurm-%j.%s.out",
                                "bash", "compute/run.sbatch", str(run.out_dir / "config.yaml")])
-            return f"nohup {step} </dev/null >/dev/null 2>&1 & echo {s.jobid}"
+            # the subshell exits at once: nothing holds ssh's stdout, so submit() returns while the step waits/runs
+            return f"(nohup {step} </dev/null >/dev/null 2>&1 &); echo {s.jobid}"
         return shlex.join(["sbatch", "--parsable", f"--job-name={run.name}", f"--partition={s.partition}", f"--mem={s.mem}", f"--output={run.out_dir}/slurm-%j.out",
                            "compute/run.sbatch", str(run.out_dir / "config.yaml")])
 
