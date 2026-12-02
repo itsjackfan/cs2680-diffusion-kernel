@@ -41,7 +41,7 @@ def main(cfg):
     run_metrics = meter.drain()
     profile_metrics = {}
     if "profile_steps" in ev:
-        with meter.split("test"), profile():
+        with meter.split("test"), profile(run_dir / "trace.json"):  # kernel-level trace for per-kernel tables
             engine.generate(ev.batch_size, ev.profile_steps)
         profile_metrics = meter.drain()
         for key in profile_metrics:

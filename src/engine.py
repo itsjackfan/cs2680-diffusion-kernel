@@ -47,6 +47,24 @@ class HFGraphEngine(HFFlashEngine):
                                          m.noise_eps).cpu()
 
 
+class HFFusedEngine(HFFlashEngine):
+    """HFFlashEngine on the max-fuse forward (src/duo_fused.py)."""
+
+    def __init__(self, model, device, seed, dtype="float64"):
+        from src.duo_fused import FusedDiT
+        super().__init__(model, device, seed, dtype)
+        self.dit = FusedDiT(self.dit)
+
+
+class HFFusedGraphEngine(HFGraphEngine):
+    """HFGraphEngine on the max-fuse forward (src/duo_fused.py)."""
+
+    def __init__(self, model, device, seed, dtype="float64"):
+        from src.duo_fused import FusedDiT
+        super().__init__(model, device, seed, dtype)
+        self.dit = FusedDiT(self.dit)
+
+
 class VLLMEngine:
     """One BOS prompt token per request; the whole canvas is denoised for `steps` + 1 forwards and emitted at once
     (diffusion_read_only). Engine runs in-process (VLLM_ENABLE_V1_MULTIPROCESSING=0, cluster/run.sbatch) so run.py
