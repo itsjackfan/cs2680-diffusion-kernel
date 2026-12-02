@@ -229,3 +229,9 @@ __marimo__/
 .vscode/
 .python-version
 uv.lock
+
+# poster build (fonts: copy Google Sans from shape-rl/outputs/poster/fonts)
+results/poster/fonts/
+results/poster/*.aux
+results/poster/*.log
+results/poster/*.png

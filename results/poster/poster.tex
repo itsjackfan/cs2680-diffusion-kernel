@@ -1,0 +1,94 @@
+% Compile with LuaLaTeX: lualatex poster.tex  (figures: uv run python scripts/figures.py; fonts: results/poster/fonts/)
+\documentclass[12pt]{article}
+\usepackage{poster}
+\graphicspath{{figures/}}
+
+\begin{document}
+
+{\TitleSize\bfseries Profiling and Fusing the Denoising Step of Uniform-State Diffusion Language Models}\par\vspace{10pt}
+{\AuthorSize Jack Fan \qquad {\color{Muted}Harvard University \quad CS2680}}\par
+\vspace{10pt}{\color{Rule}\rule{\textwidth}{2pt}}\par\vspace{4pt}
+
+% ======================================================= background
+\begin{minipage}[t]{0.27\textwidth}
+
+\Section{Background}
+
+\Sub{Uniform-state diffusion LMs}
+\begin{itemize}
+  \item \textbf{Uniform-state models} corrupt tokens toward a uniform distribution over the vocabulary instead of a mask, so any token can change at any step.
+  \item \textbf{Duo} links uniform-state diffusion to Gaussian diffusion and distils 1,024 sampling steps down to 8; uniform models stay competitive up to 10B parameters.
+\end{itemize}
+\Fig{bg_canvas.pdf}{}
+
+\Sub{Why each step is expensive}
+\begin{enumerate}
+    \item \textbf{No exact KV cache:} attention is bidirectional and no token is ever final, so every step recomputes the whole canvas.
+    \item \textbf{Vocabulary-sized sampling:} every position takes a softmax, posterior and categorical draw over the full vocabulary, in fp64 in the reference sampler.
+\end{enumerate}
+
+\Sub{Related work}
+\begin{itemize}
+    \item \textbf{Few-step samplers} (consistency distillation, $\Psi$-samplers, IDLM) cut the number of forward passes but leave the cost of each pass unchanged.
+    \item \textbf{Diffusion KV caches} (dKV-Cache, Fast-dLLM, block-wise caching) shrink the transformer's share of a step, which makes sampling relatively larger.
+    \item \textbf{DiffusionGemma, DART:} sampling takes 3.06 ms per step against 0.56 ms autoregressive, and up to 71\% of end-to-end latency.
+    \item \textbf{Duo++, Cut Cross-Entropy:} avoid materialising vocabulary-sized tensors in training.
+\end{itemize}
+
+\Key{Prior work cuts the number of steps; no work profiles or fuses the cost of each step for uniform-state models.}
+
+\Section{Next steps}
+\textbf{Caching} (sampling grows as a share of each step) and \textbf{larger vocabularies} (DiffusionGemma, 262k tokens).
+
+\end{minipage}%
+\hfill
+% ======================================================= method
+\begin{minipage}[t]{0.42\textwidth}
+
+\Section{Method}
+
+\textbf{Goal:} profile one denoising step, place each part on the roofline, then fuse away what bounds it, in PyTorch and in vLLM.
+
+\Sub{(a) Setup}
+\begin{itemize}
+  \item \textbf{Model:} Duo (OpenWebText), a 12-block DiT, hidden size 768, about 170M parameters, 50,258-token vocabulary, 1,024-token canvas.
+  \item \textbf{Hardware:} RTX PRO 4500 Blackwell (32 GB; 202 TFLOP/s, 896 GB/s) for timing, RTX PRO 6000 for Nsight Compute.
+\end{itemize}
+\Img{method_arch.pdf}
+
+\Sub{(b) Profiling and roofline}
+\noindent\begin{minipage}[c]{0.5\linewidth}\Img{method_breakdown.pdf}\end{minipage}%
+\hfill
+\begin{minipage}[c]{0.46\linewidth}\Img{method_roofline.pdf}\end{minipage}
+
+{\CaptionSize\color{Muted}Per-region profiler time against an analytic FLOP / byte model (batch 8). The reference sampler is 86\% of a step at 0.04 TFLOP/s, far below the memory roof.}\par
+
+\Sub{(c) Fusing the step}
+\begin{enumerate}
+  \item \textbf{Fused sampler:} a FlashAttention-style Triton kernel (online logsumexp, then posterior and Gumbel-max) writes nothing vocabulary-sized and matches the reference exactly in fp64.
+  \item \textbf{Precision:} in bf16 the sampler goes from FP64-bound (9.46 ms) to memory-bound (0.40 ms); schedule scalars stay fp32, since bf16 collapses 514 of 1,025 steps.
+  \item \textbf{max-fuse:} 46 kernels per block become 8 (residual + LayerNorm + modulation, rotary, GELU epilogue), with bf16 weights: 624 → 124 kernels and, with a CUDA graph, 662 → 8 CPU launches per step.
+  \item \textbf{vLLM deploy:} the same forward and sampler as a vLLM model with full decode CUDA graphs.
+\end{enumerate}
+
+\end{minipage}%
+\hfill
+% ======================================================= results
+\begin{minipage}[t]{0.27\textwidth}
+
+\Section{Results}
+
+\Sub{HF: 9× faster per step}
+\Fig{result_ladder.pdf}{RTX PRO 4500, 8-step profile runs.}
+\Img{result_ncu.pdf}
+{\CaptionSize\color{Muted}Nsight Compute, one step: fusion balances memory and compute.}\par
+
+\Sub{vLLM deployment}
+\Img{result_vllm.pdf}
+\Key{8.3–11.5× the baseline vLLM port, within 3–7\% of HF from batch 8.}
+\Fig{result_quality.pdf}{Gen-ppl only at matched entropy $H$.}
+
+
+\end{minipage}
+
+\end{document}

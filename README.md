@@ -81,6 +81,18 @@ committed state of this repo. Nothing is copied by hand from WandB, terminals or
 7. **Changes.** Edit figures only in `scripts/figures.py`; regenerate and commit `scripts/figures.py` and
    `results/figures/` together.
 
+### Poster
+
+`results/poster/` (36x24 in, landscape) follows the shape-rl poster style: `poster.sty` + `poster.tex`, figures in
+`results/poster/figures/` from the `poster()` section of `scripts/figures.py` (same runs as the tables), and
+`kernel_stats.json` (kernels / launches per step, counted in the batch-8 profiler traces named in its `_source`).
+Fonts (Google Sans) are not in Git: copy `shape-rl/outputs/poster/fonts/*.ttf` to `results/poster/fonts/`.
+
+```bash
+uv run python scripts/figures.py                 # regenerate tables + poster figures
+cd results/poster && lualatex poster.tex         # no local TeX: rsync results/poster/ to cs2680 and run lualatex there
+```
+
 ### Results layout and refresh
 
 `results/<exp>/outputs/<ablation>/` mirrors the cluster run dirs, keeping only `config.yaml`, `metrics.jsonl`,

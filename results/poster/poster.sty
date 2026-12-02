@@ -1,0 +1,69 @@
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{poster}
+% shape-rl poster style (48x36 in) rescaled to 36x24 in landscape: sizes and spacing x0.72
+
+\RequirePackage[paperwidth=36in, paperheight=24in, hmargin=0.85in, vmargin=0.75in]{geometry}
+\RequirePackage{fontspec}
+\setmainfont{GoogleSans-Regular.ttf}[
+  Path=fonts/,
+  BoldFont=GoogleSans-Bold.ttf,
+  ItalicFont=GoogleSans-Regular.ttf,
+  ItalicFeatures={FakeSlant=0.15},
+]
+\RequirePackage{amsmath, amssymb}
+\RequirePackage{graphicx}
+\RequirePackage{enumitem}
+\RequirePackage{xcolor}
+\RequirePackage{tikz}
+
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+
+\definecolor{Accent}{HTML}{A51C30}
+\definecolor{Ink}{HTML}{1E293B}
+\definecolor{Muted}{HTML}{64748B}
+\definecolor{Rule}{HTML}{E2E8F0}
+\color{Ink}
+
+\newcommand{\TitleSize}{\fontsize{53}{61}\selectfont}
+\newcommand{\AuthorSize}{\fontsize{27}{33}\selectfont}
+\newcommand{\SectionSize}{\fontsize{33}{39}\selectfont}
+\newcommand{\SubSize}{\fontsize{26}{32}\selectfont}
+\newcommand{\BodySize}{\fontsize{23}{31}\selectfont}
+\newcommand{\CaptionSize}{\fontsize{20}{25}\selectfont}
+
+% \Section{Title}
+\newcommand{\Section}[1]{%
+  \vspace{12pt}{\SectionSize\bfseries #1}\par\vspace{0pt}%
+  {\color{Accent}\rule{1.6in}{4pt}}\par\vspace{7pt}\BodySize%
+}
+
+% \Sub{Title}
+\newcommand{\Sub}[1]{\vspace{6pt}{\SubSize\bfseries\color{Accent}#1}\par\vspace{1pt}}
+
+% \Key{Text}: one-line takeaway
+\definecolor{KeyBg}{HTML}{FBEFF1}
+\newcommand{\Key}[1]{%
+  \par\vspace{4pt}\noindent
+  \begin{tikzpicture}
+    \node[fill=KeyBg, rounded corners=13pt, text width=\dimexpr\linewidth-46pt\relax, inner xsep=23pt, inner ysep=13pt, align=left] (k) {\bfseries\color{Accent}#1};
+    \begin{scope}
+      \clip[rounded corners=13pt] (k.south west) rectangle (k.north east);
+      \fill[Accent] (k.south west) rectangle ([xshift=9pt]k.north west);
+    \end{scope}
+  \end{tikzpicture}%
+  \par\vspace{4pt}%
+}
+
+% \Img{file}: figure without caption
+\newcommand{\Img}[1]{\par\vspace{7pt}{\centering\includegraphics[width=\linewidth]{#1}\par}\vspace{7pt}}
+
+% \Fig{file}{caption}
+\newcommand{\Fig}[2]{%
+  \par\vspace{7pt}{\centering\includegraphics[width=\linewidth]{#1}\par}\vspace{3pt}
+  {\CaptionSize\color{Muted}#2}\par\vspace{3pt}%
+}
+
+\setlist[itemize]{leftmargin=1em, itemsep=0.2em, topsep=0.15em, label={\color{Accent}\textbullet}}
+\setlist[enumerate]{leftmargin=1.3em, itemsep=0.2em, topsep=0.15em}

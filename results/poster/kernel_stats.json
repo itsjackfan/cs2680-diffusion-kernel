@@ -1,0 +1,8 @@
+{
+ "_source": "torch.profiler traces, batch 8, 5 denoising steps: baseline/baseline-profile_engine=hf_eval.batch_size=8, fusion/max-fuse_engine=<engine>_eval.batch_size=8",
+ "HF reference": {"gpu_ops_per_step": 624, "cpu_launches_per_step": 662},
+ "flash bf16": {"gpu_ops_per_step": 573, "cpu_launches_per_step": 611},
+ "flash bf16 + graph": {"gpu_ops_per_step": 572, "cpu_launches_per_step": 8},
+ "max-fuse": {"gpu_ops_per_step": 124, "cpu_launches_per_step": 150},
+ "max-fuse + graph": {"gpu_ops_per_step": 123, "cpu_launches_per_step": 8}
+}
