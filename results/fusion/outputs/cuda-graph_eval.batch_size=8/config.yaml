@@ -1,0 +1,34 @@
+model:
+  hf_id: s-sahoo/duo
+  tokenizer: gpt2
+  length: 1024
+  vocab_size: 50258
+  bos_id: 50256
+  t_eps: 1.0e-05
+  noise_eps: 0.001
+engine:
+  _target_: src.engine.HFGraphEngine
+  dtype: bfloat16
+eval:
+  n_samples: 64
+  batch_size: 8
+  steps: 1
+  judge: gpt2-large
+  judge_batch_size: 8
+exp: fusion
+name: cuda-graph_eval.batch_size=8
+run_dir: /n/holylabs/ydu_lab/Lab/jfan425/cs2680-diffusion-kernel/fusion/outputs/cuda-graph_eval.batch_size=8
+seed: 0
+slurm:
+  partition: gpu-cs2680-long
+  mem: 56G
+device: cuda
+ncu: graph
+git:
+  branch: fusion
+  commit: b547406a893b777b7a22bf36ffef9350d7d7c028
+  vllm: 2cd3507c40e2715d8a1365cdd7ae655e55a40463
+wandb:
+  project: cs2680-diffusion-kernel
+  entity: jackfandev-harvard-university
+  mode: offline

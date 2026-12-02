@@ -9,7 +9,7 @@ dependencies = ["torch==2.13.0", "transformers>=5.10.4,<5.18.0", "einops", "hydr
                 "huggingface_hub", "research-infra"]
 
 [dependency-groups]
-dev = ["pytest"]
+dev = ["pytest", "matplotlib"]   # matplotlib: scripts/figures.py
 
 [tool.uv]
 package = false
