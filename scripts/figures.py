@@ -175,7 +175,7 @@ PEAK_TFLOPS, PEAK_GBPS = 202, 896  # RTX PRO 4500 datasheet (dense bf16, DRAM), 
 
 
 def save(fig, name):
-    fig.savefig(POSTER / "figures" / f"{name}.pdf", bbox_inches="tight", transparent=True)
+    fig.savefig(POSTER / "figures" / f"{name}.pdf", bbox_inches="tight", transparent=True, metadata={"CreationDate": None})
     plt.close(fig)
 
 
