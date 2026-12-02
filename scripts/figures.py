@@ -390,45 +390,38 @@ def result_throughput(at):
 
 
 def result_ncu(runs):
+    """Nsight Compute, one CUDA-graph replay (= one step): DRAM and SM % of peak vs batch, unfused vs max-fuse."""
     by = defaultdict(dict)
     for r in runs:
         if r["mode"] == "ncu" and "graph" in r["label"]:
             by[r["label"]][r["batch"]] = ncu(r["dir"])["graph"]
-    fig, ax = plt.subplots(figsize=(W, 1.85))
-    for l, ls in (("flash bf16 + graph", "--"), ("max-fuse + graph", "-")):
-        bs = sorted(by[l])
-        name = "unfused" if ls == "--" else "max-fuse"
-        ax.plot(bs, [by[l][b]["DRAM Throughput"] for b in bs], ls, color=INK, lw=2, marker="o", ms=5,
-                label=f"DRAM, {name}")
-        ax.plot(bs, [by[l][b]["Compute (SM) Throughput"] for b in bs], ls, color=ACCENT, lw=2, marker="o", ms=5,
-                label=f"SM, {name}")
-    ax.set(xscale="log", xlabel="batch (canvases)", ylabel="% of peak", ylim=(0, 80))
-    ax.set_xticks([1, 8, 32, 64], ["1", "8", "32", "64"])
-    ax.minorticks_off()
-    ax.legend(frameon=False, fontsize=13, ncol=2, loc="lower center", bbox_to_anchor=(0.5, 1.0), handlelength=1.5,
-              columnspacing=1.0)
+    fig, axes = plt.subplots(1, 2, figsize=(W, 1.85), sharey=True, gridspec_kw={"wspace": 0.35})
+    for ax, key, title in zip(axes, ("DRAM Throughput", "Compute (SM) Throughput"), ("DRAM", "compute (SM)")):
+        for l, c, name in (("flash bf16 + graph", MUTED, "unfused"), ("max-fuse + graph", ACCENT, "max-fuse")):
+            bs = sorted(by[l])
+            ys = [by[l][b][key] for b in bs]
+            ax.plot(bs, ys, "-", color=c, lw=2, marker="o", ms=5)
+            ax.text(bs[-1] * 1.25, ys[-1], name, va="center", fontsize=13, color=c)
+        ax.set(xscale="log", xlim=(0.8, 400), ylim=(0, 80), title=title)
+        ax.set_xticks([1, 8, 64], ["1", "8", "64"])
+        ax.minorticks_off()
+        ax.set_xlabel("batch")
+    axes[0].set_ylabel("% of peak")
     save(fig, "result_ncu")
 
-
 def result_vllm(at):
+    """Samples / s vs batch: baseline vLLM port, vLLM deploy, and HF max-fuse + graph as the reference ceiling."""
     fig, ax = plt.subplots(figsize=(W, 1.8))
-    for l, c, ls, name in (("vLLM baseline", INK, "-", "vLLM baseline port"), ("vLLM deploy", ACCENT, "-", "vLLM deploy"),
-                           ("max-fuse + graph", MUTED, "--", "HF max-fuse + graph")):
+    for l, c, ls, name, dy in (("vLLM baseline", INK, "-", "vLLM baseline port", 0), ("vLLM deploy", ACCENT, "-", "vLLM deploy", -3.5),
+                               ("max-fuse + graph", MUTED, "--", "HF max-fuse", 3.5)):
         bs = [b for b in (1, 8, 16, 32, 64) if (l, b, "profile") in at]
-        ax.plot(bs, [metric(at[(l, b, "profile")], "samples_per_s") for b in bs], ls, color=c, lw=2, marker="o", ms=5,
-                label=name)
-    for b in (1, 64):
-        x = metric(at[("vLLM deploy", b, "profile")], "samples_per_s") / metric(at[("vLLM baseline", b, "profile")],
-                                                                                 "samples_per_s")
-        ax.text(b * (1.25 if b == 1 else 0.8), metric(at[("vLLM deploy", b, "profile")], "samples_per_s") - 9,
-                f"{x:.1f}×", ha="left" if b == 1 else "right", fontsize=18, color=ACCENT)
-    ax.set(xscale="log", xlabel="batch (canvases)", ylabel="samples / s", ylim=(0, 36))
+        ys = [metric(at[(l, b, "profile")], "samples_per_s") for b in bs]
+        ax.plot(bs, ys, ls, color=c, lw=2, marker="o", ms=5)
+        ax.text(bs[-1] * 1.2, ys[-1] + dy, name, va="center", fontsize=13, color=c)
+    ax.set(xscale="log", xlabel="batch (canvases)", ylabel="samples / s", ylim=(0, 36), xlim=(0.8, 400))
     ax.set_xticks([1, 8, 16, 32, 64], ["1", "8", "16", "32", "64"])
     ax.minorticks_off()
-    ax.legend(frameon=False, fontsize=13, ncol=3, loc="lower center", bbox_to_anchor=(0.5, 1.0), handlelength=1.5,
-              columnspacing=1.0)
     save(fig, "result_vllm")
-
 
 def result_quality(at):
     names = [("HF reference", "reference"), ("flash bf16", "fused sampler bf16"), ("max-fuse + graph", "max-fuse + graph"),
