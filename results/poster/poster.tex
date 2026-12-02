@@ -61,7 +61,7 @@
 \hfill
 \begin{minipage}[c]{0.46\linewidth}\Img{method_roofline.pdf}\end{minipage}
 
-{\CaptionSize\color{Muted}Per-region profiler time against an analytic FLOP / byte model (batch 8). The reference sampler is 86\% of a step at 0.04 TFLOP/s, far below the memory roof.}\par
+{\CaptionSize\color{Muted}Batch 8, analytic FLOP / byte against measured time; roofs 202 TFLOP/s and 896 GB/s. The reference sampler is 86\% of a step at 0.04 TFLOP/s; our kernels sit near the memory roof (fused LN above it: its residual stays in L2), and the whole step climbs 9.6\texttimes{} toward the compute roof.}\par
 
 \Sub{(c) Fusing the step}
 \begin{enumerate}

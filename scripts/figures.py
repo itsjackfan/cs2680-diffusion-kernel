@@ -220,7 +220,7 @@ def poster(runs):
         bg_canvas()
         method_arch()
         method_breakdown(at)
-        method_roofline(at)
+        method_roofline(at, json.loads((POSTER / "kernel_stats.json").read_text()))
         method_kernels(json.loads((POSTER / "kernel_stats.json").read_text()))
         result_ladder(step)
         result_throughput(at)
@@ -303,29 +303,45 @@ def method_breakdown(at):
     save(fig, "method_breakdown")
 
 
-def method_roofline(at):
-    """Roofline of the RTX PRO 4500: analytic arithmetic intensity vs achieved TFLOP/s per region (batch 8)."""
+def method_roofline(at, stats):
+    """Roofline of the RTX PRO 4500 at batch 8: analytic FLOP / byte vs achieved TFLOP/s for the reference regions,
+    our kernels (fused sampler: profiler region time; max-fuse Triton kernels: trace time in kernel_stats.json, with
+    ideal-traffic models: residual + LayerNorm + modulation 12 FLOP and 12 B per element, rotary 6 FLOP and 8 B per
+    q/k element pair), and whole steps (all regions' analytic FLOP / bytes over measured step time)."""
     fig, ax = plt.subplots(figsize=(M, 2.7))
-    xs = [0.5, 1e4]
+    xs = [0.3, 1e4]
     ridge = 1e3 * PEAK_TFLOPS / PEAK_GBPS
     ax.plot([xs[0], ridge, xs[1]], [PEAK_GBPS * xs[0] / 1e3, PEAK_TFLOPS, PEAK_TFLOPS], color=INK, lw=1.5)
     ref = at[("HF reference", 8, "profile")]
-    offsets = {"sampling": (8, -3, "reference sampler"), "attention": (-10, -14, "attention"), "mlp": (8, -8, "MLP"),
-               "output_proj": (-10, -3, "out proj"), "adaln": (-6, -14, "adaLN")}
+    label = lambda x, y, name, dx, dy, c=INK: ax.annotate(name, (x, y), xytext=(dx, dy), textcoords="offset points",
+                                                           fontsize=10, color=c, ha="left" if dx > 0 else "right")
     for r, c in REGIONS:
         x, y = ref[f"test/perf/{r}/intensity"], ref[f"test/perf/{r}/tflops"]
-        ax.plot(x, y, "o", color=c, ms=9)
-        dx, dy, name = offsets[r]
-        ax.annotate(name, (x, y), xytext=(dx, dy), textcoords="offset points", fontsize=11, color=INK,
-                    ha="left" if dx > 0 else "right")
-    for l, mk, name, dy in (("flash fp64", "s", "fused fp64", 6), ("flash bf16", "D", "fused bf16", -3)):
+        ax.plot(x, y, "o", color=c if r == "sampling" else MUTED, ms=8)
+    label(ref["test/perf/sampling/intensity"], ref["test/perf/sampling/tflops"], "reference sampler", 7, -4)
+    label(ref["test/perf/output_proj/intensity"], ref["test/perf/output_proj/tflops"], "reference GEMMs, attention", -9, -3)
+    for l, mk, name, dy in (("flash fp64", "s", "fused sampler fp64", 5), ("flash bf16", "D", "fused sampler bf16", -11)):
         m = at[(l, 8, "profile")]
         x, y = m["test/perf/sampling/intensity"], m["test/perf/sampling/tflops"]
-        ax.plot(x, y, mk, color=ACCENT, ms=8, mfc="white", mew=2)
-        ax.annotate(name, (x, y), xytext=(8, dy), textcoords="offset points", fontsize=11, color=ACCENT)
-    ax.set(xscale="log", yscale="log", xlabel="FLOP / byte (analytic)", ylabel="achieved TFLOP/s", ylim=(0.01, 500))
-    ax.text(ridge * 1.3, PEAK_TFLOPS * 1.25, f"{PEAK_TFLOPS} TFLOP/s", fontsize=12, color=MUTED)
-    ax.text(1.0, 2.6, f"{PEAK_GBPS} GB/s", fontsize=12, color=MUTED, rotation=33)
+        ax.plot(x, y, mk, color=ACCENT, ms=7, mfc="white", mew=2)
+        label(x, y, name, 7, dy, ACCENT)
+    k, N, D = stats["max-fuse kernels"], 8 * 1024, 768
+    for key, mk, fl, by, name, dx, dy in (("res_ln_mod", "p", 12, 12, "fused LN (L2)", 6, 5),
+                                          ("rotary", "^", 6, 8, "fused rotary", 7, -9)):
+        flops, nbytes = fl * N * D * k[key]["calls_per_step"], by * N * D * k[key]["calls_per_step"]
+        ax.plot(flops / nbytes, flops / k[key]["ms_per_step"] / 1e9, mk, color=ACCENT, ms=8, mfc="white", mew=2)
+        label(flops / nbytes, flops / k[key]["ms_per_step"] / 1e9, name, dx, dy, ACCENT)
+    flops = sum(ref[f"test/perf/{r}/flops"] for r, _ in REGIONS)
+    nbytes = sum(ref[f"test/perf/{r}/bytes"] for r, _ in REGIONS)
+    for l, fc, name, dy in (("HF reference", INK, "reference step", -4), ("max-fuse + graph", ACCENT, "max-fuse / vLLM step", -1),
+                            ("vLLM deploy", "white", None, 0)):
+        y = flops / metric(at[(l, 8, "profile")], "step_ms") / 1e9
+        ax.plot(flops / nbytes, y, "*", color=ACCENT if l != "HF reference" else INK, mfc=fc, mew=1.5, ms=13)
+        if name:
+            label(flops / nbytes, y, name, 9, dy, ACCENT if l != "HF reference" else INK)
+    ax.set(xscale="log", yscale="log", xlabel="FLOP / byte (analytic)", ylabel="achieved TFLOP/s", ylim=(0.01, 500),
+           xlim=(0.3, 1e4))
+    ax.text(ridge * 1.3, PEAK_TFLOPS * 1.25, f"{PEAK_TFLOPS} TFLOP/s", fontsize=11, color=MUTED)
     save(fig, "method_roofline")
 
 
