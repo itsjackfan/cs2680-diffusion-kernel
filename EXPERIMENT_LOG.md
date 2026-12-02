@@ -56,9 +56,12 @@ Results: plots in cs2680:/shared/home/jaf7025/cs2680-diffusion-kernel/flash-samp
 --> 
 
 ## fusion (branch: fusion)
+QUESTION: What further systems optimisations can we continue to make?
+HYPOTHESIS: Further kernel optimisations will continue to help inference-side serving once ported from raw HF to vLLM.
 - 2026-12-01 18:58 `cuda-graph`: fuse the CUDA graph to minimise kernel launches
 <!-- NOTES
 Changes: no kernel changes; capturing a CUDA graph to launch directly in one pass instead of eager launching
 Expected: no change in results, slight improvement in terms of latency
-Results: 
+Results: slight improvement indeed; 20-28% improvement at max at bs1
 -->
+
