@@ -14,7 +14,7 @@ WHEEL=https://files.pythonhosted.org/packages/e1/98/841d1328827dc082492fcbb0f57b
        uv pip install -e ./third_party/vllm
 ) 9> .venv.lock
 
-uv run --no-sync pytest -q tests/test_vllm_duo_fused.py tests/test_vllm_duo.py tests/test_duo_fused.py tests/test_flash_sample.py
+[ -n "${SKIP_TESTS:-}" ] || uv run --no-sync pytest -q tests/test_vllm_duo_fused.py tests/test_vllm_duo.py tests/test_duo_fused.py tests/test_flash_sample.py
 
 uv run --no-sync python - <<'PY'
 import time
