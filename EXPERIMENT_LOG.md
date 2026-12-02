@@ -79,5 +79,5 @@ HYPOTHESIS: yes
 <!-- NOTES
 Changes: replace HF engine with vLLM inference engine; this is the final number needed for the blogpost
 Expected: everything still works; latency numbers might change absolutely, but relatively / profiling-wise they should be the same
-Results: 
+Results: yes, this is correct; vllm works almost as well as HF with minor overhead from the serving system itself
 -->
