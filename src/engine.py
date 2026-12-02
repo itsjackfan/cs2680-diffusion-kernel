@@ -76,7 +76,7 @@ class VLLMEngine:
         llm = OmegaConf.to_container(llm)  # nested kwargs (hf_overrides, compilation_config) as plain dicts
         self.model = model
         self.llm = LLM(model=model.hf_id, tokenizer=model.tokenizer, seed=seed, max_model_len=model.length + 1,
-                       max_num_batched_tokens=llm.max_num_seqs * (model.length + 1), **llm)
+                       max_num_batched_tokens=llm["max_num_seqs"] * (model.length + 1), **llm)
 
     def generate(self, n, steps):
         from vllm import SamplingParams
