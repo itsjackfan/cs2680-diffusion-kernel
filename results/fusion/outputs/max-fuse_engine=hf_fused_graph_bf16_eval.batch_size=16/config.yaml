@@ -1,0 +1,36 @@
+model:
+  hf_id: s-sahoo/duo
+  tokenizer: gpt2
+  length: 1024
+  vocab_size: 50258
+  bos_id: 50256
+  t_eps: 1.0e-05
+  noise_eps: 0.001
+engine:
+  _target_: src.engine.HFFusedGraphEngine
+  dtype: bfloat16
+eval:
+  n_samples: 64
+  batch_size: 16
+  steps: 8
+  judge: gpt2-large
+  judge_batch_size: 8
+  profile_steps: 4
+exp: fusion
+name: max-fuse_engine=hf_fused_graph_bf16_eval.batch_size=16
+run_dir: /shared/home/jaf7025/cs2680-diffusion-kernel/fusion/outputs/max-fuse_engine=hf_fused_graph_bf16_eval.batch_size=16
+seed: 0
+slurm:
+  partition: gpu-g7-reserved
+  mem: 28G
+  jobid: 27420
+device: cuda
+ncu: false
+git:
+  branch: fusion
+  commit: da7770509a1fee9fbce014d38571ebc7621dfe81
+  vllm: 2cd3507c40e2715d8a1365cdd7ae655e55a40463
+wandb:
+  project: cs2680-diffusion-kernel
+  entity: jackfandev-harvard-university
+  mode: offline

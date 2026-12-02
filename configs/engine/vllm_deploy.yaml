@@ -1,0 +1,10 @@
+_target_: src.engine.VLLMEngine
+llm:                              # vllm.LLM kwargs (max_model_len / max_num_batched_tokens derive from model.length)
+  dtype: bfloat16
+  hf_overrides: {architectures: [DuoFused]}   # third_party/vllm/vllm/model_executor/models/duo_fused.py
+  max_num_seqs: 64                # fused bf16 sampler: no fp64 posterior, so no 8-canvas cap
+  gpu_memory_utilization: 0.6     # bf16 logits of 64 canvases ~6.6 GB; the rest goes to the gen-ppl judge
+  enable_prefix_caching: false
+  compilation_config:             # FULL CUDA graphs on uniform decode steps (n canvases = n * 1024 tokens)
+    cudagraph_mode: FULL_DECODE_ONLY
+    cudagraph_capture_sizes: [1024, 8192, 16384, 32768, 65536]

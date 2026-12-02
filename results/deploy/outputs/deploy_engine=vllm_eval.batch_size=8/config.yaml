@@ -1,0 +1,41 @@
+model:
+  hf_id: s-sahoo/duo
+  tokenizer: gpt2
+  length: 1024
+  vocab_size: 50258
+  bos_id: 50256
+  t_eps: 1.0e-05
+  noise_eps: 0.001
+engine:
+  _target_: src.engine.VLLMEngine
+  llm:
+    dtype: bfloat16
+    max_num_seqs: 8
+    gpu_memory_utilization: 0.15
+    enforce_eager: true
+    enable_prefix_caching: false
+eval:
+  n_samples: 64
+  batch_size: 8
+  steps: 8
+  judge: gpt2-large
+  judge_batch_size: 8
+  profile_steps: 4
+exp: deploy
+name: deploy_engine=vllm_eval.batch_size=8
+run_dir: /shared/home/jaf7025/cs2680-diffusion-kernel/deploy/outputs/deploy_engine=vllm_eval.batch_size=8
+seed: 0
+slurm:
+  partition: gpu-g7-reserved
+  mem: 28G
+  jobid: 27420
+device: cuda
+ncu: false
+git:
+  branch: deploy
+  commit: ade010564db89820c8206a832eab65bc88c100f2
+  vllm: d27dece6ed2923918d6c8db35436072c42469667
+wandb:
+  project: cs2680-diffusion-kernel
+  entity: jackfandev-harvard-university
+  mode: offline

@@ -1,0 +1,33 @@
+model:
+  hf_id: s-sahoo/duo
+  tokenizer: gpt2
+  length: 1024
+  vocab_size: 50258
+  bos_id: 50256
+  t_eps: 1.0e-05
+  noise_eps: 0.001
+  hidden_dim: 768
+  n_heads: 12
+  n_blocks: 12
+  cond_dim: 128
+engine:
+  _target_: src.engine.HFEngine
+eval:
+  n_samples: 64
+  batch_size: 1
+  steps: 1024
+  judge: gpt2-large
+  judge_batch_size: 8
+  profile_steps: 4
+name: baseline-profile_engine=hf_eval.batch_size=1
+run_dir: /shared/home/jaf7025/cs2680-diffusion-kernel/baseline/outputs/baseline/baseline-profile_engine=hf_eval.batch_size=1
+seed: 0
+device: cuda
+git:
+  branch: baseline
+  commit: 895a4f849a3684b8ea85028bd89333662e7812f0
+  dirty: false
+wandb:
+  project: cs2680-diffusion-kernel
+  entity: jackfandev-harvard-university
+  mode: online

@@ -44,7 +44,8 @@ class CS2680(Cluster):
     def command(self, run):
         s = run.cfg.slurm
         if s.jobid:  # one step in a held `salloc --no-shell` allocation: no node boot; backgrounded so ssh returns
-            step = shlex.join(["srun", f"--jobid={s.jobid}", "--nodes=1", "--ntasks=1", "--gres=gpu:1", "--exact",
+            # --propagate=NONE: the login shell's `ulimit -v` (2 GB) must not reach the step (torch fails to map)
+            step = shlex.join(["srun", f"--jobid={s.jobid}", "--propagate=NONE", "--nodes=1", "--ntasks=1", "--gres=gpu:1", "--exact",
                                "--cpus-per-task=8", f"--mem={s.mem}", f"--job-name={run.name}",
                                f"--export=ALL,DK_CODE_DIR={run.code_dir}", f"--output={run.out_dir}/slurm-%j.%s.out",
                                "bash", "compute/run.sbatch", str(run.out_dir / "config.yaml")])

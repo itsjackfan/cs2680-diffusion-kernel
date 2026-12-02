@@ -1,0 +1,2 @@
+name, driver_version, memory.total [MiB]
+NVIDIA RTX PRO 4500 Blackwell Server Edition, 580.126.20, 32623 MiB

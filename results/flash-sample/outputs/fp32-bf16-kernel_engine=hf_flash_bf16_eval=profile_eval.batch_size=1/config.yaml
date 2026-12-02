@@ -1,0 +1,35 @@
+model:
+  hf_id: s-sahoo/duo
+  tokenizer: gpt2
+  length: 1024
+  vocab_size: 50258
+  bos_id: 50256
+  t_eps: 1.0e-05
+  noise_eps: 0.001
+engine:
+  _target_: src.engine.HFFlashEngine
+  dtype: bfloat16
+eval:
+  n_samples: 8
+  batch_size: 1
+  steps: 8
+  judge: gpt2-large
+  judge_batch_size: 8
+  profile_steps: 4
+exp: flash-sample
+name: fp32-bf16-kernel_engine=hf_flash_bf16_eval=profile_eval.batch_size=1
+run_dir: /shared/home/jaf7025/cs2680-diffusion-kernel/flash-sample/outputs/fp32-bf16-kernel_engine=hf_flash_bf16_eval=profile_eval.batch_size=1
+seed: 0
+slurm:
+  partition: gpu-g7-reserved
+  mem: 28G
+device: cuda
+ncu: false
+git:
+  branch: flash-sample
+  commit: 5994b290f36ae5c4676ba88c9fb6b8e620cb4b76
+  vllm: d487e08ea32fe3f88bf924e663ec5b01225532f2
+wandb:
+  project: cs2680-diffusion-kernel
+  entity: jackfandev-harvard-university
+  mode: offline
